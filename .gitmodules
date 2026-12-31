@@ -1,0 +1,8 @@
+[submodule "external/u-boot-brain"]
+	path = external/u-boot-brain
+	url = https://github.com/brain-hackers/u-boot-brain.git
+	shallow = true
+[submodule "external/nkbin_maker"]
+	path = external/nkbin_maker
+	url = https://github.com/brain-hackers/nkbin_maker.git
+	shallow = true

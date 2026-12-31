@@ -1,0 +1,312 @@
+diff --git a/board/sharp/pwsh3/Makefile b/board/sharp/pwsh3/Makefile
+index e885c9f4..e183ea88 100644
+--- a/board/sharp/pwsh3/Makefile
++++ b/board/sharp/pwsh3/Makefile
+@@ -5,7 +5,11 @@
+ # Wolfgang Denk, DENX Software Engineering, wd@denx.de.
+ 
+ ifndef	CONFIG_SPL_BUILD
+-obj-y	:= pwsh3.o
++BRAIN_FONT ?= 8
++BRAIN_MENU ?= 3
++BRAIN_FIRST ?= 1
++CFLAGS_bootselect.o += -DBRAIN_FONT=$(BRAIN_FONT) -DBRAIN_MENU=$(BRAIN_MENU) -DBRAIN_FIRST=$(BRAIN_FIRST)
++obj-y	:= pwsh3.o keyboard.o commands.o bootselect.o bootlogo.o tjpgd.o
+ else
+ obj-y	:= iomux.o
+ endif
+diff --git a/cmd/Makefile b/cmd/Makefile
+index 9d10e07f..c8c3ee4c 100644
+--- a/cmd/Makefile
++++ b/cmd/Makefile
+@@ -6,6 +6,7 @@
+ ifndef CONFIG_SPL_BUILD
+ # core command
+ obj-y += boot.o
++obj-$(CONFIG_TARGET_PWSH3) += brainapp.o
+ obj-$(CONFIG_CMD_BOOTM) += bootm.o
+ obj-y += help.o
+ obj-y += panic.o
+diff --git a/common/main.c b/common/main.c
+index ae5bcdb3..0ca3de0e 100644
+--- a/common/main.c
++++ b/common/main.c
+@@ -48,8 +48,22 @@ void main_loop(void)
+ 
+ 	cli_init();
+ 
+-	if (IS_ENABLED(CONFIG_USE_PREBOOT))
++	if (IS_ENABLED(CONFIG_TARGET_PWSH3)) {
++		run_command("brainmenu", 0);
++		puts("\nHello World!\n");
++		puts("\n");
++		puts("================================\n");
++		puts("       My Brain Bootloader      \n");
++		puts("================================\n");
++		puts("\n");
++		puts("Model : SHARP PW-SH3\n");
++		puts("CPU   : i.MX28\n");
++		puts("\n");
++		puts("System Ready.\n");
++		env_set("bootdelay", "-1");
++	} else if (IS_ENABLED(CONFIG_USE_PREBOOT)) {
+ 		run_preboot_environment_command();
++	}
+ 
+ 	if (IS_ENABLED(CONFIG_UPDATE_TFTP))
+ 		update_tftp(0UL, NULL, NULL);
+diff --git a/configs/pwsh3_defconfig b/configs/pwsh3_defconfig
+index 6afd9fd6..c30ed58e 100644
+--- a/configs/pwsh3_defconfig
++++ b/configs/pwsh3_defconfig
+@@ -8,6 +8,7 @@ CONFIG_NR_DRAM_BANKS=1
+ CONFIG_ENV_SIZE=0x4000
+ CONFIG_SPL_TEXT_BASE=0x00001000
+ CONFIG_TARGET_PWSH3=y
++CONFIG_BOARD_LATE_INIT=y
+ CONFIG_SPL_SERIAL_SUPPORT=y
+ CONFIG_SPL=y
+ CONFIG_USE_PREBOOT=y
+@@ -20,6 +21,7 @@ CONFIG_CMD_BOOTZ=y
+ CONFIG_CMD_GPIO=y
+ CONFIG_CMD_MMC=y
+ CONFIG_CMD_CACHE=y
++CONFIG_CMD_CLS=y
+ CONFIG_CMD_EXT4=y
+ CONFIG_CMD_EXT4_WRITE=y
+ CONFIG_CMD_FAT=y
+@@ -35,3 +37,4 @@ CONFIG_SPLASH_SCREEN=y
+ CONFIG_VIDEO_BMP_GZIP=y
+ CONFIG_VIDEO_BMP_RLE8=y
+ CONFIG_OF_LIBFDT=y
++CONFIG_FAT_WRITE=y
+diff --git a/drivers/video/cfb_console.c b/drivers/video/cfb_console.c
+index 1f491a48..f4fc9e21 100644
+--- a/drivers/video/cfb_console.c
++++ b/drivers/video/cfb_console.c
+@@ -174,14 +174,29 @@ void console_cursor(int state);
+ #define VIDEO_SIZE		(VIDEO_ROWS * VIDEO_LINE_LEN)
+ #define VIDEO_BURST_LEN		(VIDEO_COLS/8)
+ 
++#ifdef CONFIG_TARGET_PWSH3
++static int cell_width = 8;
++#define CELL_W cell_width
++#define CELL_H (cell_width * 2)
++
++void brain_set_font(int width)
++{
++	if (width == 8 || width == 12)
++		cell_width = width;
++}
++#else
++#define CELL_W VIDEO_FONT_WIDTH
++#define CELL_H VIDEO_FONT_HEIGHT
++#endif
++
+ #ifdef	CONFIG_VIDEO_LOGO
+-#define CONSOLE_ROWS		((VIDEO_ROWS - video_logo_height) / VIDEO_FONT_HEIGHT)
++#define CONSOLE_ROWS		((VIDEO_ROWS - video_logo_height) / CELL_H)
+ #else
+-#define CONSOLE_ROWS		(VIDEO_ROWS / VIDEO_FONT_HEIGHT)
++#define CONSOLE_ROWS		(VIDEO_ROWS / CELL_H)
+ #endif
+ 
+-#define CONSOLE_COLS		(VIDEO_COLS / VIDEO_FONT_WIDTH)
+-#define CONSOLE_ROW_SIZE	(VIDEO_FONT_HEIGHT * VIDEO_LINE_LEN)
++#define CONSOLE_COLS		(VIDEO_COLS / CELL_W)
++#define CONSOLE_ROW_SIZE	(CELL_H * VIDEO_LINE_LEN)
+ #define CONSOLE_ROW_FIRST	(video_console_address)
+ #define CONSOLE_ROW_SECOND	(video_console_address + CONSOLE_ROW_SIZE)
+ #define CONSOLE_ROW_LAST	(video_console_address + CONSOLE_SIZE - CONSOLE_ROW_SIZE)
+@@ -498,6 +513,22 @@ static inline void video_drawstring(int xx, int yy, unsigned char *s)
+ 
+ static void video_putchar(int xx, int yy, unsigned char c)
+ {
++#ifdef CONFIG_TARGET_PWSH3
++	if (cell_width != 8 && VIDEO_DATA_FORMAT == GDF_16BIT_565RGB) {
++		const u8 *glyph = video_fontdata + c * VIDEO_FONT_HEIGHT;
++		int x, y;
++
++		for (y = 0; y < CELL_H; y++) {
++			u16 *dst = (u16 *)((u8 *)video_fb_address +
++				(yy + video_logo_height + y) * VIDEO_LINE_LEN) + xx;
++			u8 bits = glyph[y * 8 / CELL_W];
++
++			for (x = 0; x < CELL_W; x++)
++				dst[x] = bits & (128 >> (x * 8 / CELL_W)) ? fgx : bgx;
++		}
++		return;
++	}
++#endif
+ 	video_drawchars(xx, yy + video_logo_height, &c, 1);
+ }
+ 
+@@ -512,9 +543,9 @@ static void video_set_cursor(void)
+ static void video_invertchar(int xx, int yy)
+ {
+ 	int firstx = xx * VIDEO_PIXEL_SIZE;
+-	int lastx = (xx + VIDEO_FONT_WIDTH) * VIDEO_PIXEL_SIZE;
++	int lastx = (xx + CELL_W) * VIDEO_PIXEL_SIZE;
+ 	int firsty = yy * VIDEO_LINE_LEN;
+-	int lasty = (yy + VIDEO_FONT_HEIGHT) * VIDEO_LINE_LEN;
++	int lasty = (yy + CELL_H) * VIDEO_LINE_LEN;
+ 	int x, y;
+ 	for (y = firsty; y < lasty; y += VIDEO_LINE_LEN) {
+ 		for (x = firstx; x < lastx; x++) {
+@@ -529,13 +560,13 @@ void console_cursor(int state)
+ 	if (cursor_state != state) {
+ 		if (cursor_state) {
+ 			/* turn off the cursor */
+-			video_invertchar(old_col * VIDEO_FONT_WIDTH,
+-					 old_row * VIDEO_FONT_HEIGHT +
++			video_invertchar(old_col * CELL_W,
++					 old_row * CELL_H +
+ 					 video_logo_height);
+ 		} else {
+ 			/* turn off the cursor and record where it is */
+-			video_invertchar(console_col * VIDEO_FONT_WIDTH,
+-					 console_row * VIDEO_FONT_HEIGHT +
++			video_invertchar(console_col * CELL_W,
++					 console_row * CELL_H +
+ 					 video_logo_height);
+ 			old_col = console_col;
+ 			old_row = console_row;
+@@ -567,11 +598,11 @@ static void console_clear_line(int line, int begin, int end)
+ {
+ #ifdef VIDEO_HW_RECTFILL
+ 	video_hw_rectfill(VIDEO_PIXEL_SIZE,		/* bytes per pixel */
+-			  VIDEO_FONT_WIDTH * begin,	/* dest pos x */
++			  CELL_W * begin,	/* dest pos x */
+ 			  video_logo_height +
+-			  VIDEO_FONT_HEIGHT * line,	/* dest pos y */
+-			  VIDEO_FONT_WIDTH * (end - begin + 1), /* fr. width */
+-			  VIDEO_FONT_HEIGHT,		/* frame height */
++			  CELL_H * line,	/* dest pos y */
++			  CELL_W * (end - begin + 1), /* fr. width */
++			  CELL_H,		/* frame height */
+ 			  bgx				/* fill color */
+ 		);
+ #else
+@@ -587,12 +618,12 @@ static void console_clear_line(int line, int begin, int end)
+ 
+ 		offset = CONSOLE_ROW_FIRST +
+ 			 CONSOLE_ROW_SIZE * line +	/* offset of row */
+-			 VIDEO_FONT_WIDTH *
++			 CELL_W *
+ 			 VIDEO_PIXEL_SIZE * begin;	/* offset of col */
+-		size = VIDEO_FONT_WIDTH * VIDEO_PIXEL_SIZE * (end - begin + 1);
++		size = CELL_W * VIDEO_PIXEL_SIZE * (end - begin + 1);
+ 		size >>= 2; /* length to end for memsetl() */
+ 		/* fill at col offset of i'th line using bgx as fill color */
+-		for (i = 0; i < VIDEO_FONT_HEIGHT; i++)
++		for (i = 0; i < CELL_H; i++)
+ 			memsetl(offset + i * VIDEO_LINE_LEN, size, bgx);
+ 	}
+ #endif
+@@ -609,13 +640,13 @@ static void console_scrollup(void)
+ 	video_hw_bitblt(VIDEO_PIXEL_SIZE,	/* bytes per pixel */
+ 			0,			/* source pos x */
+ 			video_logo_height +
+-				VIDEO_FONT_HEIGHT * rows, /* source pos y */
++				CELL_H * rows, /* source pos y */
+ 			0,			/* dest pos x */
+ 			video_logo_height,	/* dest pos y */
+ 			VIDEO_VISIBLE_COLS,	/* frame width */
+ 			VIDEO_VISIBLE_ROWS
+ 			- video_logo_height
+-			- VIDEO_FONT_HEIGHT * rows	/* frame height */
++			- CELL_H * rows	/* frame height */
+ 		);
+ #else
+ 	memcpyl(CONSOLE_ROW_FIRST, CONSOLE_ROW_FIRST + rows * CONSOLE_ROW_SIZE,
+@@ -780,8 +811,8 @@ static void parse_putc(const char c)
+ 		break;	/* ignored */
+ 
+ 	default:		/* draw the char */
+-		video_putchar(console_col * VIDEO_FONT_WIDTH,
+-			      console_row * VIDEO_FONT_HEIGHT, c);
++		video_putchar(console_col * CELL_W,
++			      console_row * CELL_H, c);
+ 		console_col++;
+ 
+ 		/* check for newline */
+@@ -1984,10 +2015,48 @@ static int cfb_fb_is_in_dram(void)
+ 	return 0;
+ }
+ 
++
++#ifdef CONFIG_TARGET_PWSH3
++/* The legacy console owns the LCD framebuffer. Copy complete scanlines. */
++int brain_blit(const u16 *pixels, unsigned int y, unsigned int lines)
++{
++	unsigned long offset, len;
++
++	if (!video_fb_address || VIDEO_DATA_FORMAT != GDF_16BIT_565RGB ||
++	    VIDEO_VISIBLE_COLS != 854 || VIDEO_VISIBLE_ROWS != 480 ||
++	    VIDEO_LINE_LEN != 854 * sizeof(u16) || y >= 480 || lines > 480 - y)
++		return -1;
++	offset = y * VIDEO_LINE_LEN;
++	len = lines * VIDEO_LINE_LEN;
++	memcpy((u8 *)video_fb_address + offset, (const u8 *)pixels + offset, len);
++	if (cfb_do_flush_cache && len) {
++		/* RGB565 rows are 1708 bytes. Round only the cache range. */
++		unsigned long addr = VIDEO_FB_ADRS + offset;
++		unsigned long start = ALIGN_DOWN(addr, CONFIG_SYS_CACHELINE_SIZE);
++		unsigned long end = ALIGN(addr + len, CONFIG_SYS_CACHELINE_SIZE);
++
++		flush_cache(start, end - start);
++	}
++	return 0;
++}
++#endif
++
+ void video_clear(void)
+ {
+ 	if (!video_fb_address)
+ 		return;
++#ifdef CONFIG_TARGET_PWSH3
++	/* The first clear precedes video_logo(). Release the logo area only
++	 * on subsequent clears, including the menu-to-console transition.
++	 */
++	if (video_console_address) {
++		video_logo_height = 0;
++		video_console_address = video_fb_address;
++		console_col = 0;
++		console_row = 0;
++		cursor_state = 0;
++	}
++#endif
+ #ifdef VIDEO_HW_RECTFILL
+ 	video_hw_rectfill(VIDEO_PIXEL_SIZE,	/* bytes per pixel */
+ 			  0,			/* dest pos x */
+diff --git a/include/configs/pwsh3.h b/include/configs/pwsh3.h
+index 5d43726c..4d35f88e 100644
+--- a/include/configs/pwsh3.h
++++ b/include/configs/pwsh3.h
+@@ -15,6 +15,11 @@
+ 
+ /* Common configurations of Brain 2G, 3G, 4G */
+ #include <configs/brain_mx28_common.h>
++/* Use the 8x16 console font. */
++#undef CONFIG_VIDEO_FONT_6X11
++/* The boot picker displays the splash after SD initialization. */
++#undef CONFIG_VIDEO_LOGO
++#undef CONFIG_VIDEO_BMP_LOGO
+ 
+ /* The rest of the configuration is shared */
+ #include <configs/mxs.h>
+diff --git a/include/video.h b/include/video.h
+index 82773330..6077d22a 100644
+--- a/include/video.h
++++ b/include/video.h
+@@ -318,6 +318,10 @@ void video_position_cursor(unsigned col, unsigned row);
+ 
+ /* Clear the display */
+ void video_clear(void);
++#ifdef CONFIG_TARGET_PWSH3
++void brain_set_font(int width);
++int brain_blit(const u16 *pixels, unsigned int y, unsigned int lines);
++#endif
+ 
+ #if defined(CONFIG_FORMIKE)
+ int kwh043st20_f01_spi_startup(unsigned int bus, unsigned int cs,

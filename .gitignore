@@ -1,0 +1,13 @@
+/build/
+*.img
+*.img.*
+*.raw
+*.pass
+*.key
+*.pem
+*.log
+.env*
+.ssh/
+__pycache__/
+.vscode/
+.DS_Store
