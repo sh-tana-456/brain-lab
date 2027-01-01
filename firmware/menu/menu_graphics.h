@@ -77,8 +77,12 @@ static void shortcut(int x, int y, const char *key, const char *action)
 	label(x + ui_width * (strlen(key) + 1), y, action, WHITE_TEXT);
 }
 
-static void layout(int setup)
+enum menu_tab { BOOT_TAB, SETUP_TAB, ADVANCED_TAB, INFO_TAB, TOOLS_TAB };
+
+static void layout(int tab)
 {
+	bool setup = tab == SETUP_TAB || tab == ADVANCED_TAB;
+
 	if (!setup)
 		ui_width = 8 + 4 * settings[MENU_SIZE];
 	box(0, 0, W, H, PAPER);
@@ -87,17 +91,30 @@ static void layout(int setup)
 	label(W - 16 - 6 * ui_width, 3, BRAIN_MODEL, ACCENT);
 
 	box(0, BAR, W, BAR, SHADOW);
-	box(setup ? 128 : 16, BAR + 2, 112, BAR - 2, PAPER);
-	label(72 - 2 * ui_width, BAR + 4, "Boot", setup ? WHITE_TEXT : INK);
-	label(184 - 5 * ui_width / 2, BAR + 4, "Setup", setup ? INK : WHITE_TEXT);
+	box(16 + 112 * tab, BAR + 2, 112, BAR - 2, PAPER);
+	label(72 - 2 * ui_width, BAR + 4, "Boot", tab == BOOT_TAB ? INK : WHITE_TEXT);
+	label(184 - 5 * ui_width / 2, BAR + 4, "Setup", tab == SETUP_TAB ? INK : WHITE_TEXT);
 
+	label(296 - 4 * ui_width, BAR + 4, "Advanced", tab == ADVANCED_TAB ? INK : WHITE_TEXT);
+	label(408 - 2 * ui_width, BAR + 4, "Info", tab == INFO_TAB ? INK : WHITE_TEXT);
+
+	label(520 - 5 * ui_width / 2, BAR + 4, "Tools", tab == TOOLS_TAB ? INK : WHITE_TEXT);
 	frame(16, PANEL_Y, 822, FOOT_Y - 6 - PANEL_Y);
 	box(SPLIT, PANEL_Y, 2, FOOT_Y - 6 - PANEL_Y, INK);
 	box(16, HELP_Y - 2, 822, 2, INK);
-	label(30, PANEL_Y + 3, setup ? "System Setup" : "Boot Selection", INK);
-	label(488, PANEL_Y + 3, "Item Help", INK);
+	label(30, PANEL_Y + 3, tab == INFO_TAB ? "System Information" :
+	      tab == ADVANCED_TAB ? "Startup Options" :
+	      tab == TOOLS_TAB ? "Storage Diagnostics" : setup ? "System Setup" : "Boot Selection", INK);
+	label(488, PANEL_Y + 3, tab == INFO_TAB ? "Board / Firmware" : "Item Help", INK);
 
 	box(0, FOOT_Y, W, BAR, INK);
+	if (tab == TOOLS_TAB) return;
+	if (tab == INFO_TAB) {
+		shortcut(12, FOOT_Y + 3, "Left/Right", "Tab");
+		shortcut(340, FOOT_Y + 3, "R", "Refresh");
+		shortcut(632, FOOT_Y + 3, "Esc", "Boot");
+		return;
+	}
 	shortcut(12, FOOT_Y + 3, "Up/Dn", "Move");
 	shortcut(166, FOOT_Y + 3, "Left/Right", setup ? "Apply" : "Tab");
 	shortcut(382, FOOT_Y + 3, "Enter", setup ? "Open" : "Select");

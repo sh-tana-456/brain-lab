@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 JOBS ?= 6
 CROSS ?= arm-linux-gnueabi-
 APPS := $(patsubst apps/%/main.c,%,$(wildcard apps/*/main.c))
@@ -14,7 +15,7 @@ build/%.elf: apps/%/main.c sdk/entry.c sdk/runtime.c sdk/app.ld sdk/include/brai
 build/%.app: build/%.elf tools/pack.py
 	$(CROSS)objcopy -O binary $< build/$*.bin
 	python3 tools/pack.py build/$*.bin $@
-test: apps
+test: apps log-test
 	cc -Isdk/include -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined tests/check.c -o build/check
 	build/check
 	python3 tests/images.py
@@ -25,10 +26,14 @@ firmware: | build
 preview: test menu-test
 	python3 tools/preview.py
 
-.PHONY: apps menu-test setup package
+.PHONY: apps menu-test setup
 setup:
 	git submodule update --init --recursive
 menu-test: | build
 	python3 tests/menu.py
-package: all preview
-	python3 tools/package.py $(APPS)
+
+.PHONY: log-test
+log-test: | build
+	sed -n '/^static int do_logstart/,$$p' firmware/commands/commands.c >build/log_cmd.inc
+	cc -Ibuild -fsanitize=address,undefined tests/log.c -o build/log-test
+	build/log-test

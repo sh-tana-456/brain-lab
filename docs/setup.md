@@ -19,26 +19,70 @@
 
 ![UIフォントの選択](popup.png)
 
-Setupで Boot logo を選び、Enterで一覧を開きます。上下で Enabled（表示）または Disabled（非表示）を選び、Enterで確定します。Escで一覧を閉じると選択前の値に戻ります。Setupで左右キーを押してBootに戻ると適用されます。
+Setupで Boot logo を選び、Enterで一覧を開きます。上下で Enabled（表示）または Disabled（非表示）を選び、Enterで確定します。Escで一覧を閉じると選択前の値に戻ります。Setupで左右キーで別タブへ移動すると適用されます。
 
 ## SDへの設定保存
 
-Setupから左右キーでBootに戻ると、変更がある場合またはDで初期化した場合にSD直下の `BRNSETUP.INI` に全4項目を保存し、読み戻して確認します。EscでSetupを抜けると変更を破棄します。Dで初期値に戻した場合も左右キーで適用します。Disabledでは次回起動からJPEGと内蔵ロゴの両方を省略します。
+Setup または Advanced から左右キーで別タブへ移動すると、変更がある場合またはDで初期化した場合にSD直下の `BRNSETUP.INI` に全6項目を保存し、読み戻して確認します。EscでSetupを抜けると変更を破棄します。Dで初期値に戻した場合も左右キーで適用します。Disabledでは次回起動からJPEGと内蔵ロゴの両方を省略します。
 
 ```ini
 [Brain]
 console_font=8x16
 ui_font=12x24
-start_item=my_brain
+start_item=console
 boot_logo=enabled
+startup_script=disabled
+startup_script_file=AUTOEXEC.CMD
 ```
 
-- フォントは `8x16`、`12x24`、起動時の選択位置は `windows_ce`、`my_brain`（U-Boot Command Console）、`linux`、`apps`、ロゴは `enabled`、`disabled` です。
-- 旧版の `16x32` は `12x24` として読み込み、次回保存時に変換します。
+- フォントは `8x16`、`12x24`、起動時の選択位置は `windows_ce`、`console`（U-Boot Command Console）、`linux`、`apps`、ロゴは `enabled`、`disabled` です。
 - 手動編集はUTF-8（BOMなし）、1023バイト以内、上記の大文字小文字で全項目を1回ずつ記述します。保存時にコメントは消えます。
-- ファイルがないときはビルド初期値を使い、旧 `sh3logo.cfg` があればロゴ設定を引き継ぎます。次の設定変更時に新形式で保存します。旧ファイルは残ります。
-- 旧版の `setup.ini` は読み書きしません。前の設定を使う場合は、Brain用のファイルを `BRNSETUP.INI` に改名してください。
-- `BRNSETUP.INI` は専用ファイルです。書式が不正な場合は初期値で起動します。保存時は以前の内容に関係なく上書きします。SetupでDを押して左右キーでBootに戻ると初期値で作り直せます。Escで取り消せます。
+- `BRNSETUP.INI` は専用ファイルです。書式が不正な場合は初期値で起動します。保存時は以前の内容に関係なく上書きします。D は現在のタブの設定だけを初期値に戻します。左右キーで保存します。Escで取り消せます。
+
+## Tools で内蔵ストレージを調べる
+
+Boot から左キーで Tools を開きます。右キーで Boot に戻ります。
+
+![Tools の表示例。テスト用の仮想データ](tools.png)
+
+- **Scan internal eMMC** で Enter を押すと、内蔵 eMMC（mmc 0）のユーザー領域を先頭から読みます。128 KiB ごとに処理し、Esc または Q で中断できます。電源に余裕のある状態で実行してください。
+- 512 バイト境界で FAT16、FAT32、exFAT、MBR、Windows CE ROM の目印を探します。結果は候補で、ファイルシステムの正常性や用途は確定できません。256 件に達するか読み取りに失敗すると停止します。
+- N / P で次・前の 5 件を表示します。L → Y で SD 直下の `DIAG.TXT` を作成または上書きします。中断した場合も保存できます。状態、処理済みセクタ数、総セクタ数、候補の LBA（16 進数）と種類を記録します。再スキャンや再起動で未保存の結果は消えます。
+- **Reset** で Enter → Y を押すと U-Boot の `reset` を実行します。Y 以外で取り消します。
+
+## Startup Script で起動時にコマンドを実行する
+
+![Advanced タブで有効にした例](advanced.png)
+
+Boot から右キーを2回押して Advanced を開きます。Startup Script File で Enter を押すと、既定の `AUTOEXEC.CMD` と `STARTUP.CMD` から選べます。
+
+1. 信頼できる起動 SD の直下に `AUTOEXEC.CMD` を用意します。[前回の3セクタを読む例](AUTOEXEC.CMD) は通常の `LOGnnn.TXT` に出力します。ビルド時には自動コピーされません。
+2. Advanced → Startup Script → Enabled を選んで Enter で確定し、左右キーで適用します。初期値は Disabled です。
+3. 次の起動時に Startup Script の表示中に任意のキーを押すと、その回だけスキップします。2 秒待つと順に実行します。コンソールから `brainmenu` で戻っても再実行しません。
+
+ファイルは BOM なしの ASCII で 1023 バイト以内、1 行に 1 コマンドを記述します。LF と CRLF に対応します。空行と先頭が # または ; の行は無視します。エラーで後続行を中止します。サンプルが途中で止まった場合はコンソールで `mmc dev 1` と `logsave` を実行してください。Startup Script は通常の U-Boot 権限で動くので、書き込みコマンドや再起動ループを招く reset を入れないよう注意してください。
+
+## Infoとログ保存
+
+BootでIを押すとInfoを開きます。Rで再取得、EscでBootに戻ります。CPUとSoCの名称、画面仕様はボード定義です。クロック、RAM、起動時間、入力、初期化済みのストレージ容量はU-Bootの値です。表示例の数値はホストテスト用です。ビルド日時は再現用の固定値です。
+
+![Info](info.png)
+
+U-Boot Command Consoleで次のように使います。
+
+~~~text
+logstart
+brain
+clocks
+mmc list
+mmc dev 0
+mmc info
+mmc part
+fatls mmc 0:1 /
+logsave
+~~~
+
+logstartから最大約64KiBを記録します。logsaveで記録を止め、起動SD直下のLOG001.TXT〜LOG999.TXTの最初の空き番号に保存します。保存に失敗したらlogsaveで再試行します。logstartを再実行すると以前の記録は消えます。記録には入力エコーも含まれるため公開時は内容を確認してください。
 
 ## Appsから起動する
 
@@ -50,10 +94,10 @@ BootのAppsを選んでEnterを押すと、SDの第1パーティション直下�
 
 ## 文字を大きくする
 
-1. Bootで **← または →** を押し、Setupに切り替えます。コマンド画面にいる場合は先に `brainmenu` を実行します。
+1. Bootで **→** を押し、Setupに切り替えます。コマンド画面にいる場合は先に `brainmenu` を実行します。
 2. 上下キーで **Console font** を選び、Enterで一覧を開き、上下でサイズを選んでEnterで確定します。右側のItem Help欄でプレビューを確認できます。
 3. メニュー、右側の説明、画面下端のキーガイドは **UI font** でまとめて変更します。
-4. **← または →** で変更を適用してBootに戻ります。**U-Boot Command Console** を選ぶと、変更した文字サイズでコマンドを入力できます。
+4. **←** で変更を適用してBootに戻ります。**U-Boot Command Console** を選ぶと、変更した文字サイズでコマンドを入力できます。
 
 ![SETUPで12×24を選択したプレビュー](setup.png)
 
@@ -65,6 +109,8 @@ BootのAppsを選んでEnterを押すと、SDの第1パーティション直下�
 | UI font | 8×16、12×24 | 12×24 |
 | Start item | Windows CE、U-Boot Command Console、Linux、Apps | U-Boot Command Console |
 | Boot logo | Disabled、Enabled | Enabled |
+| Startup Script | Disabled、Enabled | Disabled |
+| Startup Script File | AUTOEXEC.CMD、STARTUP.CMD | AUTOEXEC.CMD |
 
 **Start item** は最初にカーソルを合わせる項目です。自動起動はしません。
 
@@ -73,11 +119,11 @@ BootのAppsを選んでEnterを押すと、SDの第1パーティション直下�
 | 操作 | 起動メニュー | SETUP |
 | --- | --- | --- |
 | ↑ / ↓ または K / J | 起動先を選択 | 設定項目を選択 |
-| ← / → または Tab | Setupに移動 | 変更を適用してBootに移動 |
+| ← / → または Tab | 左でTools、右またはTabでSetup | 適用後、左でBoot、右またはTabでAdvanced |
 | 決定（Enter） | 選択した環境に進む | 一覧を開く・選択を確定 |
 | ↑ / ↓（一覧表示中） | — | 候補を選択 |
 | S | SETUPを開く | — |
-| D | — | 全項目をビルド時の初期値に戻す。左右キーで適用 |
+| D | — | 現在のタブをビルド時の初期値に戻す。左右キーで適用 |
 | Q | コマンド画面に移動 | 変更を破棄して戻る |
 | 戻る（Esc） | — | 変更を破棄して戻る |
 

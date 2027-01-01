@@ -25,12 +25,16 @@ make setup
 make apps                 # ARMアプリのみ
 make firmware             # U-Bootと起動ファイル
 make preview              # ホストテストとプレビュー作成
-make package              # 上記の一括実行とSD用ZIPの生成
+make all preview          # アプリ、ファームウェア、ホストテスト、プレビュー
 arm-linux-gnueabi-size build/*.elf
 arm-linux-gnueabi-objdump -d build/hello.elf | less
 ~~~
 
-BIOSは [firmware](../firmware) にあります。外部のU-Bootと変換ツールをGitのコミットから一時ディレクトリへ展開し、[既存ファイルの差分](../patches/u-boot.patch)を適用して新規ソースを配置します。サブモジュールの作業ツリーは変更しません。上流側の未コミット変更はビルドに含まれません。
+BIOSは [firmware](../firmware) にあります。初回は外部のU-Bootと変換ツールをGitのコミットから展開し、[パッチ](../patches/u-boot.patch)を適用します。次回からは内容が変わったファイルだけをコピーし、makeが依存関係に沿って再コンパイルします。サブモジュールの作業ツリーは変更せず、上流側の未コミット変更も取り込みません。
+
+中間生成物はGit管理外の `build/firmware/` に保持します。WSLでWindowsドライブ上のプロジェクトをビルドするときは、大量のファイル操作を高速化するためLinux側の `~/.cache/brain-lab/`（XDG_CACHE_HOME設定時はその配下）を使います。起動時に実際の場所が表示され、完成品はどちらも `build/edsa3exe.bin` に出力されます。
+
+上流のコミット、パッチ、ボード設定スクリプト、ビルドスクリプト、組み込むファイル一覧、GCCのバージョンが変わった場合は再展開します。手動でやり直す場合は `./build.sh --clean` または `make firmware CLEAN=1` を使います。SDイメージやアプリは削除しません。
 
 ボードとの接続は firmware/board/target.sh と brain_board.h、パッチ、キーボードやSDのGPIO処理に依存します。現在の対応機種はPW-SH3です。アプリ側では機種名を指定しません。
 

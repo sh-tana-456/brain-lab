@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,8 +9,8 @@
 struct cmd_tbl {int x;};
 static char *seq;
 static int resets,loads,fail,checks,paused;
-static int key(void){assert(*seq);return *seq++;}
-#define getchar key
+static int mock_key(void){assert(*seq);return *seq++;}
+#define getchar mock_key
 static void video_clear(void){}
 static void video_position_cursor(int a,int b){}
 static void mdelay(int a){}
@@ -75,26 +76,57 @@ static void brain_set_font(int w){cell_width=w;}
 #include <malloc.h>
 #include "tjpgd.h"
 static int present,reads,exists,blocked,writes;
-static char cfg[1024],legacy[8];
-static int fs_exists(const char *n){return exists;}
+static char cfg[1024];
+static char diag[16384];
 static int fs_write(const char *n,ulong addr,loff_t off,loff_t len,loff_t *got){
+ if(!strcmp(n,"DIAG.TXT")){assert(paused && len<sizeof(diag));memcpy(diag,(void*)addr,len);diag[len]=0;*got=len;return 0;}
  assert(paused && !strcmp(n,"BRNSETUP.INI") && len<1024);
  if(blocked)return 1;
  memcpy(cfg,(void*)addr,len);cfg[len]=0;exists=1;writes++;*got=len;return 0;
 }
 static unsigned long get_timer(unsigned long base){ static unsigned long t;return (t+=5)-base; }
-static int tstc(void){return 0;}
+static int ready;
+static int tstc(void){return ready;}
 static int fs_set_blk_dev(const char *bus,const char *dev,int type){
  assert(!strcmp(bus,"mmc")&&!strcmp(dev,"1:1")&&type==1);return 0;
 }
 static int fs_size(const char *name,loff_t *size){
- if(!strcmp(name,"BRNSETUP.INI")){*size=strlen(cfg);return 0;}
- if(!strcmp(name,"sh3logo.cfg")){*size=strlen(legacy);return 0;}
+ if(!strcmp(name,"AUTOEXEC.CMD")){*size=5;return 0;}
+ if(!strcmp(name,"BRNSETUP.INI")){*size=strlen(cfg);return !exists;}
  reads++;
  if(!present || strcmp(name,present==1?"logo.jpg":"logo.jpeg"))return 1;
  FILE *f=fopen("fixture.jpg","rb");assert(f); fseek(f,0,SEEK_END);*size=ftell(f);fclose(f);return 0;
 }
 static int fs_read(const char *name,ulong addr,loff_t off,loff_t n,loff_t *got){
- if(!strcmp(name,"BRNSETUP.INI")||!strncmp(name,"sh3",3)){memcpy((void*)addr,name[0]=='B'?cfg:legacy,n);*got=n;return 0;}
+ if(!strcmp(name,"AUTOEXEC.CMD")){assert(paused);memcpy((void*)addr,"reset",5);*got=5;return 0;}
+ if(!strcmp(name,"BRNSETUP.INI")){memcpy((void*)addr,cfg,n);*got=n;return 0;}
  FILE *f=fopen("fixture.jpg","rb");*got=fread((void*)addr,1,n,f);fclose(f);return 0;
+}
+
+#define DECLARE_GLOBAL_DATA_PTR
+#define U_BOOT_VERSION_STRING "U-Boot (host test)"
+#define MXC_ARM_CLK 0
+#define MXC_AHB_CLK 1
+static unsigned mxc_get_clock(int id){return id?151000000:454000000;}
+static struct {unsigned long ram_size;} sim_gd={128UL<<20}, *gd=&sim_gd;
+struct mmc {int has_init; unsigned long long capacity_user;};
+static struct mmc *find_mmc_device(int dev){
+ static struct mmc devices[2]={{0,0},{1,1920ULL<<20}};
+ return &devices[dev];
+}
+
+#define CONFIG_SYS_CBSIZE 256
+struct blk_desc {ulong hwpart, blksz, lba;};
+static int mmc_init(struct mmc *m){assert(m==find_mmc_device(0));m->capacity_user=2049*512;return 0;}
+static struct blk_desc *mmc_get_blk_desc(struct mmc *m){
+ static struct blk_desc d={0,512,2049};return &d;
+}
+static int read_error;
+static ulong blk_dread(struct blk_desc *d,ulong l,ulong n,u8 *buf){
+ assert(l+n<=2049 && n<=256);
+ if(read_error)return 0;
+ memset(buf,0,n*512);
+ if(!l){buf[510]=85;buf[511]=170;buf[450]=11;buf[458]=1;}
+ else if(l==2048) memcpy(buf+64,"ECEC",4);
+ return n;
 }

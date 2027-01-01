@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0+
 /* PW-SH3 boot selector. Preferences are stored on the boot SD. */
 #include <common.h>
+#include <mmc.h>
+#include <asm/global_data.h>
+#include <asm/arch/clock.h>
+#include <version.h>
 #include "brain_board.h"
 #include <command.h>
 #include <env.h>
@@ -12,6 +16,8 @@
 #include <asm/gpio.h>
 #include <asm/arch/iomux-mx28.h>
 #include <linux/delay.h>
+
+DECLARE_GLOBAL_DATA_PTR;
 
 enum choice { WINDOWS, MONITOR, BRAINUX, APPS, COUNT };
 
@@ -27,9 +33,9 @@ enum choice { WINDOWS, MONITOR, BRAINUX, APPS, COUNT };
 #if BRAIN_FIRST < 0 || BRAIN_FIRST > 3
 #error "BRAIN_FIRST must be between 0 and 3"
 #endif
-enum option { TEXT_SIZE, MENU_SIZE, FIRST, SPLASH, OPTIONS };
-static const int defaults[] = { (BRAIN_FONT - 8) / 4, BRAIN_MENU - 2, BRAIN_FIRST, 1 };
-static int settings[] = { (BRAIN_FONT - 8) / 4, BRAIN_MENU - 2, BRAIN_FIRST, 1 };
+enum option { TEXT_SIZE, MENU_SIZE, FIRST, SPLASH, STARTUP_SCRIPT, SCRIPT_FILE, OPTIONS };
+static const int defaults[] = { (BRAIN_FONT - 8) / 4, BRAIN_MENU - 2, BRAIN_FIRST, 1, 0, 0 };
+static int settings[] = { (BRAIN_FONT - 8) / 4, BRAIN_MENU - 2, BRAIN_FIRST, 1, 0, 0 };
 
 #include "menu_graphics.h"
 #include "bootlogo.h"
@@ -51,16 +57,17 @@ static void paint_logo(void)
 }
 
 #define SETUP_FILE "BRNSETUP.INI"
-#define LEGACY_FILE "sh3logo.cfg"
 
 static const char *const keys[OPTIONS] = {
-	"console_font", "ui_font", "start_item", "boot_logo"
+	"console_font", "ui_font", "start_item", "boot_logo", "startup_script", "startup_script_file"
 };
 static const char *const choices[OPTIONS][COUNT] = {
 	{"8x16", "12x24"},
 	{"8x16", "12x24"},
-	{"windows_ce", "my_brain", "linux", "apps"},
-	{"disabled", "enabled"}
+	{"windows_ce", "console", "linux", "apps"},
+	{"disabled", "enabled"},
+	{"disabled", "enabled"},
+	{"AUTOEXEC.CMD", "STARTUP.CMD"}
 };
 
 static int open_sd(void)
@@ -106,9 +113,6 @@ static bool parse_setup(char *data, int *result)
 			;
 		if (i == OPTIONS || (seen & (1U << i)))
 			return false;
-		/* Keep the remaining options from older configuration files. */
-		if ((i == TEXT_SIZE || i == MENU_SIZE) && !strcmp(line, "16x32"))
-			line = "12x24";
 		for (j = 0; j < COUNT && choices[i][j]; j++) {
 			if (!strcmp(line, choices[i][j]))
 				break;
@@ -148,6 +152,8 @@ static bool save_config(const int *edit)
 	       !memcmp(check, edit, sizeof(check));
 }
 
+static char *boot_script;
+
 /* With no edits, load settings before attempting the JPEG. */
 static bool setup_io(const int *edit)
 {
@@ -164,16 +170,14 @@ static bool setup_io(const int *edit)
 		ok = save_config(edit);
 		goto restore;
 	}
-	if (open_sd())
-		goto restore;
-	if (fs_exists(SETUP_FILE)) {
-		if (read_config(SETUP_FILE) && parse_setup(filebuf, parsed))
-			memcpy(settings, parsed, sizeof(parsed));
-	} else if (read_config(LEGACY_FILE)) {
-		settings[SPLASH] = strcmp(filebuf, "logo=0\n") != 0;
-	}
+	if (read_config(SETUP_FILE) && parse_setup(filebuf, parsed))
+		memcpy(settings, parsed, sizeof(settings));
+	else
+		memcpy(settings, defaults, sizeof(settings));
 	if (settings[SPLASH])
 		ok = brain_load_logo(canvas);
+	if (settings[STARTUP_SCRIPT] && read_config(choices[SCRIPT_FILE][settings[SCRIPT_FILE]]))
+		boot_script = strdup(filebuf);
 restore:
 	gpio_direction_input(MX28_PAD_SSP2_SS2__GPIO_2_21);
 	env_set("stdin", saved);
@@ -182,22 +186,62 @@ out:
 	return ok;
 }
 
-static void startup_logo(void)
+static const char *run_startup_script(void)
+{
+	char *script = boot_script, *rest = script, *line;
+	const char *result = "Startup Script complete.";
+	ulong start;
+
+	boot_script = NULL;
+	if (!settings[STARTUP_SCRIPT])
+		return NULL;
+	if (!script)
+		return "Cannot read startup script.";
+	ui_width = 8 + 4 * settings[MENU_SIZE];
+	box(0, 0, W, H, INK);
+	label(36, 210, "Startup Script: press any key to skip", WHITE_TEXT);
+	brain_blit(canvas, 0, H);
+	start = get_timer(0);
+	while (get_timer(start) < 2000) {
+		if (tstc()) {
+			getchar();
+			result = "Startup Script skipped.";
+			goto out;
+		}
+		mdelay(5);
+	}
+	while ((line = strsep(&rest, "\r\n"))) {
+		line = trim_value(line);
+		if (!*line || *line == '#' || *line == ';')
+			continue;
+		if (strlen(line) >= CONFIG_SYS_CBSIZE || run_command(line, 0)) {
+			result = "Startup Script stopped on error.";
+			break;
+		}
+	}
+out:
+	free(script);
+	return result;
+}
+static const char *startup_logo(void)
 {
 	static bool shown;
 	ulong start;
 	bool loaded = false;
 
 	if (shown)
-		return;
+		return NULL;
 	shown = true;
 	loaded = setup_io(NULL);
 	if (!settings[SPLASH])
-		return;
+		return run_startup_script();
 	if (!loaded)
 		paint_logo();
-	if (brain_blit(canvas, 0, H))
-		return;
+	if (brain_blit(canvas, 0, H)) {
+		free(boot_script);
+		boot_script = NULL;
+		return "Display error.";
+	}
 	start = get_timer(0);
 	while (get_timer(start) < 1500) {
 		if (tstc()) {
@@ -206,19 +250,19 @@ static void startup_logo(void)
 		}
 		mdelay(5);
 	}
+	return run_startup_script();
 }
 
-
-
-
 static const char *const fields[] = {
-	"Console font", "UI font", "Start item", "Boot logo"
+	"Console font", "UI font", "Start item", "Boot logo", "Startup Script", "Startup Script File"
 };
 static const char *const values[][COUNT] = {
 	{"8x16", "12x24"},
 	{"8x16", "12x24"},
 	{"Windows CE", "U-Boot Command Console", "Linux", "Apps"},
-	{"Disabled", "Enabled"}
+	{"Disabled", "Enabled"},
+	{"Disabled", "Enabled"},
+	{"AUTOEXEC.CMD", "STARTUP.CMD"}
 };
 
 static void draw_setup(int row, const int *edit)
@@ -226,19 +270,31 @@ static void draw_setup(int row, const int *edit)
 	static const char *const grid[] = {
 		"106 cols x 30 rows", "71 cols x 20 rows"
 	};
+	bool advanced = row >= STARTUP_SCRIPT;
+	int first = advanced ? STARTUP_SCRIPT : 0;
+	int end = advanced ? OPTIONS : STARTUP_SCRIPT;
 	int i;
 
 	ui_width = 8 + 4 * edit[MENU_SIZE];
-	layout(1);
-	for (i = 0; i < OPTIONS; i++) {
-		int y = ROW_Y + i * ROW_STEP;
+	layout(advanced ? ADVANCED_TAB : SETUP_TAB);
+	for (i = first; i < end; i++) {
+		int y = ROW_Y + (i - first) * ROW_STEP;
+		char buf[24];
 		const char *value = values[i][edit[i]];
 
+		if (advanced) {
+			snprintf(buf, sizeof(buf), "[%s]", value);
+			value = buf;
+		}
 		box(30, y, SPLIT - 44, ROW_HEIGHT, row == i ? INK : PAPER);
 		label(44, y + 1, fields[i], row == i ? WHITE_TEXT : INK);
 		label(446 - ui_width * strlen(value), y + 1, value, row == i ? WHITE_TEXT : INK);
 	}
-	if (row == SPLASH) {
+	if (row == STARTUP_SCRIPT) {
+		help_text("Run commands from\nSD once at boot.\nTrusted cards only.\nAny key skips it.", INK);
+	} else if (row == SCRIPT_FILE) {
+		help_text("Select the script\nin the SD root.\n\nDefault:\nAUTOEXEC.CMD", INK);
+	} else if (row == SPLASH) {
 		help_text("Show logo at boot.\n\nApply saves\nthis option to SD.\nTakes effect on\nnext startup.", INK);
 	} else if (row == MENU_SIZE) {
 		help_text("Resize menu text,\nhelp and key hints.\n\nApply saves to SD.", INK);
@@ -305,21 +361,25 @@ static void choose_value(int row, int *edit)
 	}
 }
 
-static bool edit_setup(void)
+static int edit_setup(int *pos, int tab)
 {
-	int row = 0, edit[OPTIONS];
+	bool advanced = tab == ADVANCED_TAB;
+	int first = advanced ? STARTUP_SCRIPT : 0;
+	int end = advanced ? OPTIONS : STARTUP_SCRIPT;
+	int row = first, edit[OPTIONS], key;
 	bool reset = false;
 
 	memcpy(edit, settings, sizeof(edit));
 	for (;;) {
 		draw_setup(row, edit);
 		brain_blit(canvas, 0, H);
-		switch (getchar()) {
+		key = getchar();
+		switch (key) {
 		case 16: case 'k': case 'K':
-			row = (row + OPTIONS - 1) % OPTIONS;
+			row = row == first ? end - 1 : row - 1;
 			break;
 		case 14: case 'j': case 'J':
-			row = (row + 1) % OPTIONS;
+			row = row + 1 == end ? first : row + 1;
 			break;
 		case 2: case 6: case '\t':
 			if ((reset || memcmp(edit, settings, sizeof(edit))) &&
@@ -331,13 +391,16 @@ static bool edit_setup(void)
 				break;
 			}
 			memcpy(settings, edit, sizeof(edit));
-			return true;
+			*pos = settings[FIRST];
+			if (advanced)
+				return key == 2 ? SETUP_TAB : INFO_TAB;
+			return key == 2 ? BOOT_TAB : ADVANCED_TAB;
 		case '\r': case '\n':
 			choose_value(row, edit);
 			break;
 		case 'd': case 'D':
 			reset = true;
-			memcpy(edit, defaults, sizeof(edit));
+			memcpy(edit + first, defaults + first, (end - first) * sizeof(*edit));
 			break;
 		case 27: case 'q': case 'Q': case 3:
 			return false;
@@ -385,11 +448,13 @@ static const char *boot_linux(void)
 }
 
 #include "apps_menu.h"
+#include "info.h"
+#include "tools_tab.h"
 
 static int do_brainmenu(struct cmd_tbl *cmdtp, int flag, int argc,
 			char *const argv[])
 {
-	int pos, old = -1;
+	int pos, old = -1, tab;
 	const char *message = NULL;
 
 	canvas = malloc(W * H * sizeof(*canvas));
@@ -397,7 +462,7 @@ static int do_brainmenu(struct cmd_tbl *cmdtp, int flag, int argc,
 		puts("Menu buffer unavailable. Opening console.\n");
 		return CMD_RET_FAILURE;
 	}
-	startup_logo();
+	message = startup_logo();
 	pos = settings[FIRST];
 	for (;;) {
 		int ch;
@@ -425,9 +490,11 @@ static int do_brainmenu(struct cmd_tbl *cmdtp, int flag, int argc,
 		case 14: case 'j': case 'J':
 			pos = (pos + 1) % COUNT;
 			break;
-		case 2: case 6: case '\t': case 's': case 'S':
-			if (edit_setup())
-				pos = settings[FIRST];
+		case 2: case 6: case '\t': case 's': case 'S': case 'i': case 'I':
+			tab = ch == 2 ? TOOLS_TAB : ch == 'i' || ch == 'I' ? INFO_TAB : SETUP_TAB;
+			while (tab != BOOT_TAB)
+				tab = tab == INFO_TAB ? info_tab() :
+				      tab == TOOLS_TAB ? tools_tab() : edit_setup(&pos, tab);
 			old = -1;
 			break;
 		case 3: case 'q': case 'Q':
