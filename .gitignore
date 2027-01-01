@@ -6,6 +6,11 @@
 *.key
 *.pem
 *.log
+LOG[0-9][0-9][0-9].TXT
+DIAG.TXT
+BRNSETUP.INI
+/AUTOEXEC.CMD
+/STARTUP.CMD
 .env*
 .ssh/
 __pycache__/

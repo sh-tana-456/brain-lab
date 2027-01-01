@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 import pathlib, struct, sys, zlib, re
 src, dst = map(pathlib.Path, sys.argv[1:])
 data = src.read_bytes()

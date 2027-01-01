@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Compile the actual selector and logo sources with mocked U-Boot services."""
 from pathlib import Path
 import subprocess, shutil

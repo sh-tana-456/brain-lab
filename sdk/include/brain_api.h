@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef BRAIN_API_H
 #define BRAIN_API_H
 

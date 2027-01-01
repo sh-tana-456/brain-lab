@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 from pathlib import Path
 import struct, zlib
 for path in Path("build").glob("*.app"):

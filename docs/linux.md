@@ -1,6 +1,6 @@
 # Brain Mini — 2GB SDでDebianとSSHを使う
 
-この資料は作成済みの個人用イメージ向けです。Git管理や通常のmake packageには含まれません。既存のWSL作業領域は BRAIN_WORKSPACE、ホストユーザーは BRAIN_USER で指定できます。
+この資料は作成済みの個人用イメージ向けです。イメージはGit管理や通常のビルドには含まれません。既存のWSL作業領域は BRAIN_WORKSPACE、ホストユーザーは BRAIN_USER で指定できます。
 
 ## 起動
 

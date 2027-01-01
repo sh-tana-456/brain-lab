@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <stddef.h>
 
 /* GCC may lower aggregate initialization to memset even with -ffreestanding. */

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include "brain_api.h"
 extern unsigned __zero[], __end[];
 

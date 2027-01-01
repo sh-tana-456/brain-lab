@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 ENTRY(start)
 MEMORY { RAM (rwx) : ORIGIN = 0x42000010, LENGTH = 0x1ffff0 }
 SECTIONS {

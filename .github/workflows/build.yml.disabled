@@ -11,12 +11,4 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - run: docker compose build
-      - run: docker compose run --rm --user "$(id -u):$(id -g)" builder make package
-      - uses: actions/upload-artifact@v4
-        with:
-          name: brain-lab
-          if-no-files-found: error
-          path: |
-            build/brain-sd.zip
-            build/pairs.png
-            build/menu/*.png
+      - run: docker compose run --rm --user "$(id -u):$(id -g)" builder make all preview

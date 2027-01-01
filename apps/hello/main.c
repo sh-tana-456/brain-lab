@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include "brain_api.h"
 
 int app_main(const struct brain_api *api)

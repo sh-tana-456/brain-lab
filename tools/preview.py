@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 import struct,zlib
 from pathlib import Path
 def chunk(tag,data):

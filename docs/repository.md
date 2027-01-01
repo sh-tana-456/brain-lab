@@ -17,8 +17,24 @@ git remote add origin <GitHubのリポジトリURL>
 git push -u origin main
 ~~~
 
-Actionsはpush、pull request、手動実行に対応します。Artifactsは動作確認用です。外部にバイナリを配布する際はライセンスと対応ソースの提供条件を確認してください。GitHubの自動生成ソースZIPにはサブモジュールの中身が含まれません。
+GitHub Actions は無効です。再開する場合は `.github/workflows/build.yml.disabled` を `build.yml` に戻します。外部にバイナリを配布する際はライセンスと対応ソースの提供条件を確認してください。GitHubの自動生成ソースZIPにはサブモジュールの中身が含まれません。
 
 ## ライセンス
 
-U-Boot由来のコードと変更部分については各SPDX表記と [GPL v2](../firmware/COPYING) を参照してください。TJpgDecの著作権表示と再配布条件は firmware/logo/tjpgd.c に残しています。nkbin_maker は同サブモジュールの LICENCE を確認してください。独自アプリとSDK全体の公開ライセンスは未指定です。
+| 対象 | 適用条件 |
+| --- | --- |
+| apps、sdk、tools、tests の独自ソース、Makefile、build.sh | `SPDX-License-Identifier: MIT` のあるファイルに [MIT License](../LICENSE) を適用します。コピーや配布物に著作権表示と許諾文を残してください。 |
+| firmware の独自コード | 各ファイルの `GPL-2.0+` または `GPL-2.0-or-later` は [GPL v2](../firmware/COPYING) 以降を表します。 |
+| patches/u-boot.patch、external/u-boot-brain | 変更対象の上流ファイルごとの条件を維持します。サブモジュールの `Licenses/README` と `Licenses/Exceptions` も参照してください。 |
+| firmware/logo/tjpgd.c、tjpgd.h、tjpgdcnf.h | TJpgDec の[著作権表示と条件](../firmware/logo/tjpgd.c)を維持します。 |
+| external/nkbin_maker | ビルド用ツールです。サブモジュールの `LICENCE`（BSD 3-Clause）を参照してください。 |
+
+MIT の指定は、画像、テスト用 JPEG、生成したプレビュー、Linux 補助スクリプト、第三者のコードには一括適用しません。テスト実行時に組み込む U-Boot のコードやフォントには上流の条件が適用されます。
+
+### バイナリを公開するとき
+
+配布するファイルに応じてライセンス文と著作権表示を添付します。U-Boot を含むファームウェアを公開する場合は、対応するソースも用意してください。
+
+1. 公開する版をコミットし、サブモジュールの固定コミットと作業ツリーに未保存の変更がないことを確認します。
+2. その版からビルドし、同じ版のソース一式も用意します。両サブモジュールの実体、変更内容、SDK ヘッダ、設定、ビルド・インストール用スクリプト、著作権表示と変更日を含めます。GitHub の自動生成 ZIP だけではサブモジュールが欠けます。
+3. Web で配布する場合は、バイナリと同じ場所から対応ソース一式も取得できるようにします。[GPL v2 第2条・第3条](../firmware/COPYING) と各ファイルの条件を確認してください。

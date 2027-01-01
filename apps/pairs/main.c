@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Signal Pairs: steer a linked pair and connect three equal symbols. */
 #include "brain_api.h"
 enum { W=854, H=480, COLS=7, ROWS=12, CELL=36 };
