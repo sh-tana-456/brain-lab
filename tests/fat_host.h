@@ -43,16 +43,3 @@ static ulong blk_dwrite(struct blk_desc *d, ulong l, ulong n, const void *buf)
 	return n;
 }
 #include "fat.inc"
-
-static int internal_runs;
-static int brain_run_internal_app(const char *path)
-{
-	loff_t size, got;
-	u8 bytes[600] __aligned(32);
-
-	assert(!paused && !fat_size(path,&size) && size == sizeof(bytes));
-	assert(!file_fat_read_at(path,0,bytes,size,&got) && got == size);
-	assert(!memcmp(bytes,"BRN1",4) && bytes[512]==0x56 && bytes[599]==0x78);
-	internal_runs++;
-	return 0;
-}

@@ -1,7 +1,7 @@
 Brain Lab contains components under different licenses.
 
 The MIT License below applies to original source files marked SPDX-License-Identifier:
-MIT in apps/, sdk/, tools/, tests/, and the
+MIT in baremetal/, lib/, tools/, tests/, and the
 top-level build scripts. It does
 not license the combined U-Boot firmware. See firmware/COPYING, the individual
 file notices and docs/repository.md for the other components.

@@ -50,9 +50,6 @@ copy_changed() {
 for file in "${files[@]}"; do
     copy_changed "$file" "$tree/$BOARD_DIR/${file##*/}"
 done
-copy_changed firmware/loader/brainapp.c "$tree/cmd/brainapp.c"
-copy_changed firmware/loader/brain_loader.h "$tree/include/brain_loader.h"
-copy_changed sdk/include/brain_api.h "$tree/include/brain_api.h"
 if [[ ${1:-} == --internal ]]; then
     make -C "$tree" CROSS_COMPILE=arm-linux-gnueabi- -j"$JOBS" LOCALVERSION=-brain-lab BRAIN_INTERNAL=1 u-boot.bin
     LC_ALL=C arm-linux-gnueabi-readelf -h "$tree/u-boot" | grep -E 'Entry point address: +0x40200000$' ||

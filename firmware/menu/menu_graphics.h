@@ -23,7 +23,8 @@
 #define HELP_H (FOOT_Y - 8 - HELP_Y)
 
 static u16 *canvas;
-static const char *const names[] = {"Windows CE", "U-Boot Command Console", "Linux", "Apps"};
+#define BOOT_WARNING "Warning! No return\nto BIOS after start.\nReset to restart."
+static const char *const names[] = {"Windows CE", "U-Boot Command Console", "Linux", "Bare Metal"};
 
 static void box(int x, int y, int w, int h, u16 color)
 {
@@ -157,7 +158,7 @@ static void menu_help(int id, const char *error)
 		"Start the original\ndictionary.\n\nRemove the SD card\nwhen prompted.",
 		"Open the U-Boot\ncommand console.\n\nType brainmenu to\nreturn here.",
 		"Linux boot is not\nconfigured yet.",
-		"Browse .app files.\n\nEnter opens Apps.\nLeft/Right switches\nSD and internal\nstorage."
+		"Browse .arm files.\nSD or internal.\n\n" BOOT_WARNING
 	};
 
 	help_text(error ? error : info[id], error ? ALERT : INK);

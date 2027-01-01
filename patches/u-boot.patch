@@ -15,18 +15,6 @@ index e885c9f4..e183ea88 100644
  else
  obj-y	:= iomux.o
  endif
-diff --git a/cmd/Makefile b/cmd/Makefile
-index 9d10e07f..c8c3ee4c 100644
---- a/cmd/Makefile
-+++ b/cmd/Makefile
-@@ -6,6 +6,7 @@
- ifndef CONFIG_SPL_BUILD
- # core command
- obj-y += boot.o
-+obj-$(CONFIG_TARGET_PWSH3) += brainapp.o
- obj-$(CONFIG_CMD_BOOTM) += bootm.o
- obj-y += help.o
- obj-y += panic.o
 diff --git a/common/main.c b/common/main.c
 index ae5bcdb3..0ca3de0e 100644
 --- a/common/main.c

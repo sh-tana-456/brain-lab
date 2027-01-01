@@ -37,7 +37,7 @@ startup_script=disabled
 startup_script_file=AUTOEXEC.CMD
 ```
 
-- フォントは `8x16`、`12x24`、起動時の選択位置は `windows_ce`、`console`（U-Boot Command Console）、`linux`、`apps`、ロゴは `enabled`、`disabled` です。
+- フォントは `8x16`、`12x24`、起動時の選択位置は `windows_ce`、`console`（U-Boot Command Console）、`linux`、`apps`（Bare Metal）、ロゴは `enabled`、`disabled` です。
 - 手動編集はUTF-8（BOMなし）、1023バイト以内、上記の大文字小文字で全項目を1回ずつ記述します。保存時にコメントは消えます。
 - `BRNSETUP.INI` は専用ファイルです。書式が不正な場合は初期値で起動します。保存時は以前の内容に関係なく上書きします。D は現在のタブの設定だけを初期値に戻します。左右キーで保存します。Escで取り消せます。
 
@@ -93,24 +93,26 @@ logsave
 
 logstartから最大約64KiBを記録します。logsaveで記録を止め、起動SD直下のLOG001.TXT〜LOG999.TXTの最初の空き番号に保存します。保存に失敗したらlogsaveで再試行します。logstartを再実行すると以前の記録は消えます。記録には入力エコーも含まれるため公開時は内容を確認してください。
 
-## Appsから起動する
+## Bare Metalから起動する
 
-Boot → Apps を開き、**左右キーまたは Tab** で保存先を切り替えます。SD 版では操作中に SD を抜かないでください。
+Boot → Bare Metal を開き、**左右キーまたは Tab** で保存先を切り替えます。SD 版では操作中に SD を抜かないでください。
+
+SD が未初期化の場合や前回の一覧取得に失敗した場合、SD に切り替えても自動で読み込みません。SD を挿して **R** で再検出してください。カードがない状態で R を押すとタイムアウトを待つ場合があります。
 
 | 表示 | 検索場所 |
 | --- | --- |
-| Apps / SD | 起動 SD の FAT 第1パーティション直下 |
-| Apps / Internal | 本体メモリーの「アプリ」フォルダ直下 |
+| Bare Metal / SD | 起動 SD の FAT 第1パーティション直下 |
+| Bare Metal / Internal | 本体メモリーの「アプリ」フォルダ直下 |
 
-1. `make apps` で作成した `build/hello.app` などを、使用する場所にコピーします。内蔵側は Windows CE 等で本体メモリーの「アプリ」フォルダに置きます。既存のファイルを上書きしないでください。ファイル名は半角英数字 1〜8 文字と拡張子 `.app` です。
+1. `make baremetal` で作成した `build/bars.arm` などを、使用する場所にコピーします。内蔵側は Windows CE 等で本体メモリーの「アプリ」フォルダに置きます。既存のファイルを上書きしないでください。ファイル名は半角英数字 1〜8 文字と拡張子 `.arm` です。
 2. 内蔵側を初めて選ぶと、Tools の診断結果と起動 SD 直下の `DIAG.TXT` を索引として使います。保存済みのファイルがあればそのまま使えます。索引がない場合や位置を確認できない場合はパーティション表を探し、見つからなければ順次探索します。進捗表示中は Esc または Q で中断できます。検出した位置は再起動まで RAM に保持します。見つからない場合は R で再試行、左右キーで SD に戻れます。
-3. 上下キーで選択し、Enter で実行します。アプリが終了すると同じ一覧に戻ります。R は再読込、Esc または Q は Boot に戻る操作です。Setup → Start item の Apps は起動時のカーソル位置を指定します。
+3. 上下キーで選択し、Enter で実行します。**実行後は BIOS に戻れません。本体をリセットして再起動してください。** 実行前の一覧では R で再読込、Esc または Q で Boot に戻ります。Setup → Start item の Bare Metal は起動時のカーソル位置を指定します。
 
-![SD の表示例](apps.png)
+![SD の表示例](baremetal.png)
 
 ![内蔵の表示例（テスト用データ）](internal.png)
 
-内蔵の探索と読込は読み取り専用です。アプリ本体はハードウェアを直接操作できるため、信頼できる Brain Lab 用のファイルだけを実行してください。CRC は破損検出用です。コンソールの `app hello` は従来どおり SD を使います。
+内蔵の探索と読込は読み取り専用です。アプリ本体はハードウェアを直接操作できるため、[指定のメモリ配置](development.md)でビルドした信頼できる ARM バイナリだけを実行してください。拡張子を変えただけの起動イメージや ELF は実行できません。
 
 ## 文字を大きくする
 
@@ -127,7 +129,7 @@ Boot → Apps を開き、**左右キーまたは Tab** で保存先を切り替
 | --- | --- | --- |
 | Console font | 8×16（106列30行）、12×24（71列20行） | 8×16 |
 | UI font | 8×16、12×24 | 12×24 |
-| Start item | Windows CE、U-Boot Command Console、Linux、Apps | U-Boot Command Console |
+| Start item | Windows CE、U-Boot Command Console、Linux、Bare Metal | U-Boot Command Console |
 | Boot logo | Disabled、Enabled | Enabled |
 | Startup Script | Disabled、Enabled | Disabled |
 | Startup Script File | SD 直下のファイル名（最大 31 文字） | AUTOEXEC.CMD |
@@ -161,7 +163,7 @@ Boot → Apps を開き、**左右キーまたは Tab** で保存先を切り替
 make firmware BRAIN_FONT=12 BRAIN_MENU=2 BRAIN_FIRST=1
 ~~~
 
-BRAIN_FONT は8または12、BRAIN_MENU は2（8×16）または3（12×24）です。BRAIN_FIRST は0から順にWindows CE、コンソール、Linux、Appsを指します。保存済みの設定が優先されます。
+BRAIN_FONT は8または12、BRAIN_MENU は2（8×16）または3（12×24）です。BRAIN_FIRST は0から順にWindows CE、コンソール、Linux、Bare Metalを指します。保存済みの設定が優先されます。
 
 ## フォントを拡大しても文字化けしない仕組み
 

@@ -1,64 +1,68 @@
-# 開発メモ
+# ベアメタルC開発
 
-## 起動の流れ
+## 最初のプログラム
 
-EBOOT → U-Boot → RAM上のアプリという流れです。Linux、プロセス、libcはありません。CPUはARM926EJ-S、ARM命令、リトルエンディアン、ソフトウェア浮動小数点ABIです。U-Bootの初期化済みDRAM、スタック、タイマー、キーボード、LCDを借ります。リセット直後のクロック、例外ベクタ、割り込みやLCDの初期化はU-Bootの仕事です。戻るにはapp_mainからreturnします。r9はU-Boot用なのでコンパイラで予約します。実行中にSDを抜いたりCPUのモード、MMU、割り込み設定を変更したりしないでください。
-
-## 構成
-
-| 場所 | 内容 |
-| --- | --- |
-| apps/hello/main.c、apps/pairs/main.c | 1ソースにつき1アプリ |
-| sdk/include/brain_api.h | アプリとローダーの共通API |
-| sdk/entry.c、sdk/runtime.c、sdk/app.ld | BSS初期化、コンパイラ補助処理、メモリ配置 |
-| tools/pack.py | ARMバイナリにヘッダーを付ける |
-| firmware/loader/brainapp.c | SD・GPIO・キャッシュ・LCDなど既存環境との接続部分 |
-| tests/ | ホスト上の動作テストとファイル検証 |
-| build/ | 生成物。SDには.appと起動ファイルのみをコピー |
-
-## ビルド
-
-Gitで取得したリポジトリのルートから実行します。Dockerでの準備は[README](../README.md)を参照してください。Ubuntuに直接導入する場合の依存関係は [Dockerfile](../Dockerfile) に記載しています。
+WSL または Linux のリポジトリ直下で実行します。GNU Make と ARM 用 GCC、binutils を使います。Ubuntu でベアメタル用だけを導入する場合は `sudo apt install make gcc-arm-none-eabi binutils-arm-none-eabi` で準備できます。U-Boot のビルドには別途 [Dockerfile](../Dockerfile) の依存関係が必要です。
 
 ~~~sh
-make setup
-make apps                 # ARMアプリのみ
-make firmware             # U-Bootと起動ファイル
-make preview              # ホストテストとプレビュー作成
-make all preview          # アプリ、ファームウェア、ホストテスト、プレビュー
-arm-linux-gnueabi-size build/*.elf
-arm-linux-gnueabi-objdump -d build/hello.elf | less
+make baremetal
 ~~~
 
-BIOSは [firmware](../firmware) にあります。初回は外部のU-Bootと変換ツールをGitのコミットから展開し、[パッチ](../patches/u-boot.patch)を適用します。次回からは内容が変わったファイルだけをコピーし、makeが依存関係に沿って再コンパイルします。サブモジュールの作業ツリーは変更せず、上流側の未コミット変更も取り込みません。
+標準ビルドは付属サンプルだけを対象にし、build/bars.arm を生成します。
 
-中間生成物はGit管理外の `build/firmware/` に保持します。WSLでWindowsドライブ上のプロジェクトをビルドするときは、大量のファイル操作を高速化するためLinux側の `~/.cache/brain-lab/`（XDG_CACHE_HOME設定時はその配下）を使います。起動時に実際の場所が表示され、完成品はどちらも `build/edsa3exe.bin` に出力されます。
+## 別リポジトリで開発する
 
-上流のコミット、パッチ、ボード設定スクリプト、ビルドスクリプト、組み込むファイル一覧、GCCのバージョンが変わった場合は再展開します。手動でやり直す場合は `./build.sh --clean` または `make firmware CLEAN=1` を使います。SDイメージやアプリは削除しません。
+brain-lab と同じ階層に vvvf を置いた例です。vvvf 直下に main.c を用意し、vvvf 側で次を実行します。
 
-ボードとの接続は firmware/board/target.sh と brain_board.h、パッチ、キーボードやSDのGPIO処理に依存します。現在の対応機種はPW-SH3です。アプリ側では機種名を指定しません。
+~~~sh
+cd ~/Dev/vvvf
+make -f ../brain-lab/baremetal/Makefile PROJECT=. NAME=vvvf
+~~~
 
-## API v1
+生成先は vvvf/build/ です。vvvf 側の .gitignore に /build/ を追加してください。brain-lab の startup.S、linker.ld と lib/ を参照するので、ファイルの複製は不要です。再現性が必要な場合は vvvf 側のサブモジュールとして brain-lab を固定し、上の Makefile のパスを合わせます。
 
-入口は `int app_main(const struct brain_api *api)` です。APIは呼び出し中だけ有効です。0で正常終了します。
+プログラムは main.c の int main(void) から始めます。同じディレクトリの C ファイルもリンクします。NAME は半角英数字1〜8文字にしてください。ツールチェーンは arm-none-eabi- を優先し、なければ arm-linux-gnueabi- を使います。`make baremetal CROSS=arm-none-eabi-` で指定もできます。コンパイルは freestanding で、標準ライブラリや OS は使いません。
 
-| 呼び出し | 意味 |
-| --- | --- |
-| api->print("Hello\n") | コンソール出力 |
-| api->key() | 入力なしは-1、左2、右6、上16、下14、Enter 13、Esc 27。押下イベントのみ |
-| api->millis(0) / api->millis(start) | 時刻と経過時間をミリ秒で取得 |
-| api->delay_us(5000) | 約5ミリ秒待機 |
-| api->present(pixels, 0, api->height) | 854×480、RGB565の画面を転送。0が成功。部分更新でもポインターは全画面の先頭 |
+`build/vvvf.elf` はシンボル付きの調査用です。`build/vvvf.arm` は objcopy -O binary の出力そのもので、独自ヘッダや API テーブルはありません。起動用の .bin と区別するために拡張子を .arm にしています。
 
-フレームバッファは819,840バイトなのでstaticで確保します。大きな配列をスタックに置かないでください。APIを互換性なく変える場合はパッカー、起動コード、ローダーのバージョンを同時に更新します。
+## 起動と終了
 
-## ロードの仕組み
+[起動元に合わせて配置](../README.md#ベアメタルプログラムを起動する)し、Boot → Bare Metal から実行します。SD 版と内蔵版で同じ .arm を使えます。サンプル bars.arm は画面に8色の縦帯を表示して待機します。終了時は本体をリセットしてください。Windows CE から起動する場合も、プログラム実行中に Windows CE のサービスは利用できません。
 
-SD は FAT 第1パーティション（mmc 1:1）を使います。GPIO 共有のため SD の読み込み中だけキーボードを停止し、実行前に戻します。どちらのストレージでもアプリの RAM ロード先は `0x42000000` です。これは SDK のリンカスクリプトと対応します。
+## 起動時の状態
 
-### 内蔵ストレージの探索
+- ARM926EJ-S、ARM 命令、リトルエンディアン、ソフトウェア浮動小数点を使用します。
+- U-Boot が DRAM と LCD を初期化します。Bare Metal は 4 バイト〜2 MiB のファイルを 0x42000000 に読み、読み込み完了を確認します。内容や機種の照合はしないため、自分で用意したコードだけを実行してください。
+- キャッシュを同期し、U-Boot の cleanup_before_linux() で割り込みとキャッシュを停止して先頭へジャンプします。周辺機器はリセット直後の状態とは異なります。
+- `baremetal/startup.S` が SVC モードで IRQ と FIQ をマスクし、SP を 0x42200000 に設定して BSS をゼロクリアします。初期値付きデータは実行位置にロード済みです。main が return すると無限ループに入ります。
+- `baremetal/linker.ld` はコード、データ、BSS を含む 2 MiB の上端にスタック用の 64 KiB を確保します。割り込みを使う場合はベクタ、各モードのスタック、割り込みコントローラと周辺機器を初期化してから有効化してください。
 
-内蔵 eMMC（mmc 0）の探索は `firmware/menu/internal_apps.h` が担当します。初回は次の順で候補を調べます。
+## LCD を使う場合
+
+`lib/lcd.h` は任意です。i.MX28 の LCDIF_CUR_BUF（0x80030040）から表示中のフレームバッファを取得します。画面は 854 × 480、RGB565 です。左上の1画素を赤くする例です。
+
+~~~c
+#include "lcd.h"
+
+int main(void)
+{
+    volatile uint16_t *fb = lcd_pixels();
+    if (fb)
+        fb[0] = 0xf800;
+    for (;;)
+        ;
+}
+~~~
+
+表示中のメモリへ直接書くため、描画途中の画面が見えることがあります。GPIO やタイマーだけを使うプログラムではこのヘッダを省けます。
+
+## テスト
+
+`make preview` はサンプルのエントリ位置、ホスト上でのメニュー操作と読み込み処理を確認し、build/menu にプレビューを生成します。ARM へのジャンプはホストテストでは模擬します。LCD の動作は実機で確認してください。
+
+## 内蔵ストレージの探索
+
+内蔵 eMMC（mmc 0）の探索は `firmware/menu/internal_storage.h` が担当します。初回は次の順で候補を調べます。
 
 - Tools で今回検出した FAT16 の位置を調べ、次に起動 SD 直下の `DIAG.TXT` から FAT16 の行を読みます。診断結果は候補の位置にだけ使い、毎回実際の管理情報とフォルダを確認します。
 - 候補が使えない場合は、1 MiB ごとの先頭 8 KiB を調べます。実機で観測した形式は、最初の表の第1項目が拡張領域を指し、その先の表の第1項目がボリュームを指す構成です。各表の LBA に相対セクタ数を加え、範囲内か確認します。内側の種別が 0x0B でも BPB が FAT16 の場合があります。
@@ -69,24 +73,4 @@ SD は FAT 第1パーティション（mmc 1:1）を使います。GPIO 共有�
 1. FAT16 のブートセクタ候補から BPB を読み、512 バイトセクタ、クラスタ数、FAT の大きさ、デバイスの範囲を確認します。
 2. ルート先頭 LBA は「候補の LBA ＋ 予約セクタ数 ＋ FAT 数 × FAT 1 個のセクタ数」です。ルートに BOOK と「アプリ」がディレクトリとして存在する最初の候補を使います。「アプリ」は UTF-16LE の長いファイル名と、直後の短い名前のチェックサムを照合します。
 3. 検出した開始位置と容量を `fat_set_blk_dev()` に渡します。短い別名を使って U-Boot の FAT ドライバがフォルダを開き、FAT チェーンをたどってファイルを読みます。データ領域先頭はルート先頭にルートのセクタ数を加えた位置です。クラスタ N の先頭はそこから (N − 2) × 1 クラスタのセクタ数だけ進んだ位置です。
-4. 実行前に領域とフォルダを再確認し、SD と同じローダーで長さ、BRN1、API バージョン、CRC32 を確認してから実行します。読込に失敗しても他のストレージの同名アプリは実行しません。
-
-この検出条件は実機で観測した構造に基づきます。フォルダ名が異なる機種や FAT32 のユーザー領域は対象外です。
-
-| アドレス | 形式 |
-| --- | --- |
-| 0x42000000 | ASCII BRN1 |
-| 0x42000004 | ABI番号1、32ビットLE |
-| 0x42000008 | 本体のバイト数、32ビットLE |
-| 0x4200000C | 本体のCRC32、32ビットLE |
-| 0x42000010 | start、コード、定数、初期化済みデータ |
-| 0x42200000未満 | BSSも含む上限。リンク時に検査 |
-
-CRCは転送ミスの検出用です。署名検証やメモリ保護はないので、自分でビルドした信頼できるアプリだけを実行してください。ARM ELFのRWX警告はコードと書き込み用領域を同じRAMに配置しているためです。
-
-## 切り分け
-
-- Unknown command の場合は起動ファイルの更新とhelp appを確認します。
-- Cannot load の場合はSD直下のファイル名、.app拡張子、再コピー、FATの順に確認します。.binや.elfを直接実行しません。
-- 画面が止まったらQで戻れるか確認し、戻れなければ本体をリセットしてhelloから試します。アプリは自動起動しません。
-- ホストテストはゲームロジック、描画、アプリファイルを検査します。ARM実行、SD、実機のキー入力、画面転送は別途確認が必要です。
+4. 起動時に領域とフォルダを再確認します。読込に失敗しても他のストレージの同名ファイルは実行しません。

@@ -11,7 +11,8 @@
 #include <fs.h>
 #include <part.h>
 #include <fat.h>
-#include <brain_loader.h>
+#include <cpu_func.h>
+#include <asm/u-boot-arm.h>
 #include <sort.h>
 #include <asm/cache.h>
 #include <video.h>
@@ -22,7 +23,7 @@
 
 DECLARE_GLOBAL_DATA_PTR;
 
-enum choice { WINDOWS, MONITOR, LINUX_BOOT, APPS, COUNT };
+enum choice { WINDOWS, MONITOR, LINUX_BOOT, BARE_METAL, COUNT };
 
 /* Build defaults apply when BRNSETUP.INI is absent. */
 #ifndef BRAIN_FONT
@@ -77,6 +78,7 @@ static const char *const keys[OPTIONS] = {
 static const char *const choices[SCRIPT_FILE][COUNT] = {
 	{"8x16", "12x24"},
 	{"8x16", "12x24"},
+	/* Preserve the on-disk value for existing BRNSETUP.INI files. */
 	{"windows_ce", "console", "linux", "apps"},
 	{"disabled", "enabled"},
 	{"disabled", "enabled"}
@@ -320,7 +322,7 @@ static const char *const fields[] = {
 static const char *const values[][COUNT] = {
 	{"8x16", "12x24"},
 	{"8x16", "12x24"},
-	{"Windows CE", "U-Boot Command Console", "Linux", "Apps"},
+	{"Windows CE", "U-Boot Command Console", "Linux", "Bare Metal"},
 	{"Disabled", "Enabled"},
 	{"Disabled", "Enabled"}
 };
@@ -585,8 +587,19 @@ static void clear_screen(void)
 
 #include "info.h"
 #include "tools_tab.h"
-#include "internal_apps.h"
-#include "apps_menu.h"
+#include "internal_storage.h"
+#ifndef BRAIN_MENU_HOST
+static void jump_binary(ulong address, ulong size)
+{
+	flush_cache(address, ALIGN(size, CONFIG_SYS_CACHELINE_SIZE));
+	cleanup_before_linux();
+	((void (*)(void))address)();
+	for (;;)
+		;
+}
+#define BINARY_BASE 0x42000000UL
+#endif
+#include "baremetal_menu.h"
 
 static bool read_internal_text(const char *path)
 {
@@ -687,8 +700,8 @@ static int do_brainmenu(struct cmd_tbl *cmdtp, int flag, int argc,
 			old = -1;
 			if (pos == LINUX_BOOT) {
 				message = "Linux boot is not implemented yet.";
-			} else if (pos == APPS) {
-				browse_apps();
+			} else if (pos == BARE_METAL) {
+				browse_programs();
 			} else if (pos == WINDOWS) {
 				paint_ce();
 				brain_blit(canvas, 0, H);

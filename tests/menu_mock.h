@@ -20,7 +20,6 @@ static char *env_get(char *s){return "serial,brainkbd";}
 static int env_set(char *s,char *v){paused=!strcmp(v,"serial");return 0;}
 static int launches;
 static int run_command(char *s,int f){
- if (!strncmp(s,"app ",4)) {assert(!paused); launches++; assert(!strcmp(s,"app pairs") || !strcmp(s,"app hello"));return launches==1;}
  if(!strcmp(s,"reset")){resets++;return 0;}
  assert(0 && "unexpected command");
  return 1;
@@ -53,17 +52,17 @@ static int brain_blit(const u16 *p, unsigned y, unsigned n){
 #define FS_DT_REG 8
 struct fs_dir_stream { int i; };
 struct fs_dirent { int type; long size; char name[256]; };
-static int app_mode;
+static int program_mode;
 static struct fs_dir_stream stream;
 static struct fs_dir_stream *fs_opendir(const char *s){
- assert(paused && !strcmp(s,"/")); stream.i=0; return app_mode<0 ? NULL:&stream;
+ assert(paused && !strcmp(s,"/")); stream.i=0; return program_mode<0 ? NULL:&stream;
 }
 static struct fs_dirent *fs_readdir(struct fs_dir_stream *d){
- static struct fs_dirent files[]={{8,3976,"PAIRS.APP"},{8,10,"boot.ini"},{8,1,"x;bad.app"},{4,1,"dir.app"},{8,242,"hello.app"},{8,12,"123456789.app"}};
+ static struct fs_dirent files[]={{8,3976,"SCOPE.ARM"},{8,10,"boot.ini"},{8,1,"x;bad.arm"},{4,1,"dir.arm"},{8,242,"bars.arm"},{8,12,"123456789.arm"},{8,512,"EDSA3EXE.BIN"},{8,8,"old.app"}};
  static struct fs_dirent tmp;
  assert(paused);
- if (app_mode==2 && d->i<32){tmp.type=8;sprintf(tmp.name,"z%02d.app",d->i++);return &tmp;}
- return app_mode==1 && d->i<6 ? &files[d->i++] : NULL;
+ if (program_mode==2 && d->i<32){tmp.type=8;sprintf(tmp.name,"z%02d.arm",d->i++);return &tmp;}
+ return program_mode==1 && d->i<8 ? &files[d->i++] : NULL;
 }
 static void fs_closedir(struct fs_dir_stream *dir){assert(paused);}
 static int cell_width;
@@ -86,11 +85,30 @@ static int fs_write(const char *n,ulong addr,loff_t off,loff_t len,loff_t *got){
 static unsigned long get_timer(unsigned long base){ static unsigned long t;return (t+=5)-base; }
 static int ready;
 static int tstc(void){return ready;}
+static int sd_probes, allow_probe;
 static int fs_set_blk_dev(const char *bus,const char *dev,int type){
- assert(!BRAIN_INTERNAL_BOOT);
+ assert(!BRAIN_INTERNAL_BOOT || allow_probe);
+ sd_probes++;
  assert(!strcmp(bus,"mmc")&&!strcmp(dev,"1:1")&&type==1);return 0;
 }
+#define BRAIN_MENU_HOST 1
+static u8 binary[2097152] __attribute__((aligned(32)));
+#define BINARY_BASE ((ulong)binary)
+static int internal_runs;
+static int sd_length = 12, short_read;
+static void jump_binary(ulong address, ulong size)
+{
+ assert(!paused && address==BINARY_BASE);
+ if(size == 600) {
+  assert(!memcmp(binary,"CODE",4) && binary[512]==0x56 && binary[599]==0x78);
+  internal_runs++;
+ } else {
+  assert(size==12 && binary[0]==42);
+  launches++;
+ }
+}
 static int fs_size(const char *name,loff_t *size){
+ if(!strcmp(name,"bars.arm") || !strcmp(name,"scope.arm")){assert(paused);*size=sd_length;return 0;}
  if(!strcmp(name,"boot_2.cmd")){*size=5;return 0;}
  if(!strcmp(name,"DIAG.TXT")){assert(paused);*size=strlen(diag);return !*size;}
  if(!strcmp(name,"BRNSETUP.INI")){*size=strlen(cfg);return !exists;}
@@ -99,6 +117,7 @@ static int fs_size(const char *name,loff_t *size){
  FILE *f=fopen("fixture.jpg","rb");assert(f); fseek(f,0,SEEK_END);*size=ftell(f);fclose(f);return 0;
 }
 static int fs_read(const char *name,ulong addr,loff_t off,loff_t n,loff_t *got){
+ if(!strcmp(name,"bars.arm") || !strcmp(name,"scope.arm")){assert(paused && addr==BINARY_BASE && n==12);binary[0]=42;*got=n-short_read;return 0;}
  if(!strcmp(name,"boot_2.cmd")){assert(paused);memcpy((void*)addr,"reset",5);*got=5;return 0;}
  if(!strcmp(name,"DIAG.TXT")){assert(paused);memcpy((void*)addr,diag,n);*got=n;return 0;}
  if(!strcmp(name,"BRNSETUP.INI")){memcpy((void*)addr,cfg,n);*got=n;return 0;}

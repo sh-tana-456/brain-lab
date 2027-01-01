@@ -44,17 +44,17 @@ static void make_user_disk(ulong start)
 	memcpy(lfn + 32, "\x83\x41\x83\x76\x83\x8a     ", 11);
 	lfn[43] = 0x10;
 	put16(lfn + 58, 2);
-	memcpy(dir, "HELLO   APP", 11);
+	memcpy(dir, "BARS    ARM", 11);
 	put16(dir + 26, 3);
 	put16(dir + 28, 600);
-	memcpy(dir + 512, "BRN1", 4);
+	memcpy(dir + 512, "CODE", 4);
 	dir[5 * 512] = 0x56;
 	dir[5 * 512 + 87] = 0x78;
 }
 
 static void test_index(ulong start)
 {
-	struct app_item *list;
+	struct program_item *list;
 	u8 *table = disk;
 	u8 *logical = disk + 3 * 512;
 
@@ -62,7 +62,7 @@ static void test_index(ulong start)
 	internal.part.size = 0;
 	sectors_read = 0;
 	strcpy(diag, "mmc 0: Complete\nLBA 0xffffffff  FAT16\nLBA 0x00000001  FAT16\n");
-	assert(scan_apps(&list,true)==1 && sectors_read > start);
+	assert(scan_programs(&list,true)==1 && sectors_read > start);
 	free(list);
 
 	/* Use non-unit relative offsets in both tables. */
@@ -76,13 +76,13 @@ static void test_index(ulong start)
 	put16(logical + 510, 0xaa55);
 	internal.part.size = 0;
 	sectors_read = 0;
-	assert(scan_apps(&list,true)==1 && sectors_read < 64 && sectors_read >= 16);
+	assert(scan_programs(&list,true)==1 && sectors_read < 64 && sectors_read >= 16);
 	free(list);
 
 	internal.part.size = 0;
 	sectors_read = 0;
 	sprintf(diag,"mmc 0: Complete\r\nLBA 0x%08lx  FAT16\r\n",start);
-	assert(scan_apps(&list,true)==1 && sectors_read < 16 && !paused);
+	assert(scan_programs(&list,true)==1 && sectors_read < 16 && !paused);
 	free(list);
 	diag[0]=0;
 	puts("PASS: SD index, stale index fallback and relative partition offsets");
@@ -90,7 +90,7 @@ static void test_index(ulong start)
 
 static void test_internal(void)
 {
-	struct app_item *list;
+	struct program_item *list;
 	FILE *f;
 	const ulong start = 517;
 	u8 *b, *root;
@@ -105,30 +105,30 @@ static void test_internal(void)
 	canvas = malloc(W * H * 2);
 	ready = 1;
 	seq = "q";
-	assert(scan_apps(&list,true) == CANCEL_SEARCH && !list);
+	assert(scan_programs(&list,true) == CANCEL_SEARCH && !list);
 	ready = 0;
 	read_error = 1;
-	assert(scan_apps(&list,true) == STORAGE_ERROR);
+	assert(scan_programs(&list,true) == STORAGE_ERROR);
 	read_error = 0;
 	root[15 * 32 + 13] ^= 1;
-	assert(scan_apps(&list,true) == NO_VOLUME);
+	assert(scan_programs(&list,true) == NO_VOLUME);
 	root[15 * 32 + 13] ^= 1;
 	put16(root + 512 + 26, 6000);
-	assert(scan_apps(&list,true) == NO_VOLUME);
+	assert(scan_programs(&list,true) == NO_VOLUME);
 	put16(root + 512 + 26, 2);
-	assert(scan_apps(&list,true) == 1 && internal.part.start == start);
-	assert(!strcmp(list[0].name,"hello") && list[0].bytes == 600);
-	draw_apps(list,1,0,false,true);
+	assert(scan_programs(&list,true) == 1 && internal.part.start == start);
+	assert(!strcmp(list[0].name,"bars") && list[0].bytes == 600);
+	draw_programs(list,1,0,false,true);
 	f = fopen("internal.raw","wb");
 	fwrite(canvas,2,W*H,f);
 	fclose(f);
 	free(list);
 	test_index(start);
 	root[0] = 0xe5;
-	assert(run_selected_app("hello",true) && !internal_runs);
+	assert(run_selected_program("bars",true) && !internal_runs);
 	root[0] = 'B';
 	free(canvas);
-	/* Open Apps, switch to eMMC, run, switch back to SD, return. */
+	/* Open Bare Metal, switch to eMMC, run, switch back to SD, return. */
 	test("jj\r\006\r\002qq",0);
 	assert(internal_runs == 1);
 	free(disk);

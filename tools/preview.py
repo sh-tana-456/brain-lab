@@ -3,7 +3,7 @@ import struct,zlib
 from pathlib import Path
 def chunk(tag,data):
  return struct.pack('>I',len(data))+tag+data+struct.pack('>I',zlib.crc32(tag+data))
-for path in [Path('build/pairs.raw'), *Path('build/menu').glob('*.raw')]:
+for path in Path('build/menu').glob('*.raw'):
     buf=path.read_bytes()
     out=bytearray()
     for i,(v,) in enumerate(struct.iter_unpack('<H',buf)):

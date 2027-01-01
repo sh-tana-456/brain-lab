@@ -8,14 +8,14 @@ struct user_volume {
 
 static struct user_volume internal;
 
-static unsigned int app_le16(const u8 *p)
+static unsigned int volume_le16(const u8 *p)
 {
 	return p[0] | ((unsigned int)p[1] << 8);
 }
 
-static ulong app_le32(const u8 *p)
+static ulong volume_le32(const u8 *p)
 {
-	return app_le16(p) | ((ulong)app_le16(p + 2) << 16);
+	return volume_le16(p) | ((ulong)volume_le16(p + 2) << 16);
 }
 
 /* Return the relative root sector, or zero for a non-FAT16/invalid BPB. */
@@ -28,13 +28,13 @@ static ulong user_bpb(const u8 *b, ulong available, struct user_volume *v)
 	    (b[0] != 0xeb && b[0] != 0xe9) || memcmp(b + 54, "FAT16   ", 8))
 		return 0;
 	spc = b[13];
-	reserved = app_le16(b + 14);
-	entries = app_le16(b + 17);
-	fatsz = app_le16(b + 22);
-	total = app_le16(b + 19);
+	reserved = volume_le16(b + 14);
+	entries = volume_le16(b + 17);
+	fatsz = volume_le16(b + 22);
+	total = volume_le16(b + 19);
 	if (!total)
-		total = app_le32(b + 32);
-	if (app_le16(b + 11) != 512 || !spc || spc > 128 || (spc & (spc - 1)) ||
+		total = volume_le32(b + 32);
+	if (volume_le16(b + 11) != 512 || !spc || spc > 128 || (spc & (spc - 1)) ||
 	    !reserved || (b[16] != 1 && b[16] != 2) || !fatsz ||
 	    !entries || entries % 16 || total > available)
 		return 0;
@@ -68,7 +68,7 @@ static int user_root(struct blk_desc *dev, const u8 *b, ulong start,
 {
 	static const u8 app_name16[] = {0xa2, 0x30, 0xd7, 0x30, 0xea, 0x30, 0, 0};
 	ulong root = user_bpb(b, dev->lba - start, v);
-	unsigned int i, j, n = app_le16(b + 17) / 16;
+	unsigned int i, j, n = volume_le16(b + 17) / 16;
 	int pending = -1;
 	bool book = false;
 
@@ -94,8 +94,8 @@ static int user_root(struct blk_desc *dev, const u8 *b, ulong start,
 					pending = e[13];
 				continue;
 			}
-			cluster = app_le16(e + 26);
-			if ((e[11] & 0x18) != 0x10 || app_le16(e + 20) ||
+			cluster = volume_le16(e + 26);
+			if ((e[11] & 0x18) != 0x10 || volume_le16(e + 20) ||
 			    cluster < 2 || cluster >= 0xfff0 || cluster >= v->clusters + 2)
 				continue;
 			if (!memcmp(e, "BOOK       ", 11))
@@ -190,7 +190,7 @@ static bool local_user(struct blk_desc *dev, ulong lba, const u8 *table,
 
 	for (depth = 0; depth < 2; depth++) {
 		const u8 *entry = table + 446;
-		ulong offset = app_le32(entry + 8), size = app_le32(entry + 12);
+		ulong offset = volume_le32(entry + 8), size = volume_le32(entry + 12);
 
 		if (table[510] != 0x55 || table[511] != 0xaa ||
 		    (!depth && entry[4] != 0x05 && entry[4] != 0x0f) ||

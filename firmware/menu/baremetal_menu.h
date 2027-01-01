@@ -1,23 +1,23 @@
 /* SPDX-License-Identifier: GPL-2.0+ */
 /* Included by the boot selector to share its canvas and keyboard. */
-struct app_item {
+struct program_item {
 	char name[9];
 	unsigned int bytes;
 };
 
-static int compare_apps(const void *a, const void *b)
+static int compare_programs(const void *a, const void *b)
 {
-	const struct app_item *left = a, *right = b;
+	const struct program_item *left = a, *right = b;
 
 	return strcmp(left->name, right->name);
 }
 
-/* Only pass names accepted by the app command to the command parser. */
-static bool app_name(const char *file, char *name)
+/* Only list raw ARM programs, never boot images. */
+static bool program_name(const char *file, char *name)
 {
 	int i, n = strlen(file);
 
-	if (n < 5 || n > 12 || strcasecmp(file + n - 4, ".app"))
+	if (n < 5 || n > 12 || strcasecmp(file + n - 4, ".arm"))
 		return false;
 	for (i = 0; i < n - 4; i++) {
 		char c = file[i];
@@ -32,7 +32,7 @@ static bool app_name(const char *file, char *name)
 	return true;
 }
 
-static int list_apps(struct app_item **items, bool emmc)
+static int list_programs(struct program_item **items, bool emmc)
 {
 	struct fs_dir_stream *dir = NULL;
 	struct fs_dirent *file;
@@ -49,7 +49,7 @@ static int list_apps(struct app_item **items, bool emmc)
 		return STORAGE_ERROR;
 	}
 	for (;;) {
-		struct app_item item = {0};
+		struct program_item item = {0};
 
 		if (emmc) {
 			if (fat_readdir(dir, &file))
@@ -57,10 +57,10 @@ static int list_apps(struct app_item **items, bool emmc)
 		} else if (!(file = fs_readdir(dir))) {
 			break;
 		}
-		if (file->type != FS_DT_REG || !app_name(file->name, item.name))
+		if (file->type != FS_DT_REG || !program_name(file->name, item.name))
 			continue;
 		if (count == capacity) {
-			struct app_item *next;
+			struct program_item *next;
 
 			capacity = capacity ? capacity * 2 : 16;
 			next = realloc(*items, capacity * sizeof(item));
@@ -78,19 +78,34 @@ static int list_apps(struct app_item **items, bool emmc)
 	else
 		fs_closedir(dir);
 	if (count > 1)
-		qsort(*items, count, sizeof(**items), compare_apps);
+		qsort(*items, count, sizeof(**items), compare_programs);
 	return count;
 }
 
-static int scan_apps(struct app_item **items, bool emmc)
+#define BINARY_LIMIT (2 * 1024 * 1024)
+
+static int read_binary(const char *path, bool emmc)
+{
+	loff_t size, got;
+
+	if (emmc ? fat_size(path, &size) : (open_sd() || fs_size(path, &size)))
+		return STORAGE_ERROR;
+	if (size < 4 || size > BINARY_LIMIT)
+		return STORAGE_ERROR;
+	if (emmc) {
+		if (file_fat_read_at(path, 0, (void *)BINARY_BASE, size, &got))
+			return STORAGE_ERROR;
+	} else if (open_sd() || fs_read(path, BINARY_BASE, 0, size, &got)) {
+		return STORAGE_ERROR;
+	}
+	return got == size ? (int)size : STORAGE_ERROR;
+}
+
+static int sd_files(struct program_item **items, const char *path)
 {
 	const char *in;
 	char *saved;
 	int count;
-
-	*items = NULL;
-	if (emmc)
-		return list_apps(items, true);
 
 	/* Only SD access shares a GPIO with the keyboard matrix. */
 	in = env_get("stdin");
@@ -101,7 +116,7 @@ static int scan_apps(struct app_item **items, bool emmc)
 	}
 	gpio_direction_output(MX28_PAD_SSP2_SS2__GPIO_2_21, 0);
 	mdelay(50);
-	count = list_apps(items, false);
+	count = path ? read_binary(path, false) : list_programs(items, false);
 	gpio_direction_input(MX28_PAD_SSP2_SS2__GPIO_2_21);
 	if (env_set("stdin", saved))
 		count = STORAGE_ERROR;
@@ -109,21 +124,55 @@ static int scan_apps(struct app_item **items, bool emmc)
 	return count;
 }
 
-static int run_selected_app(const char *name, bool emmc)
+static int scan_programs(struct program_item **items, bool emmc)
+{
+	*items = NULL;
+	return emmc ? list_programs(items, true) : sd_files(items, NULL);
+}
+
+enum { SD_NOT_READY = -4 };
+
+/* The board reports card-present unconditionally. Only R may probe an
+ * uninitialized card or retry after an SD error, even across menu visits. */
+static int refresh_programs(struct program_item **items, bool emmc, bool retry)
+{
+	static bool sd_failed;
+	struct mmc *sd;
+	int count;
+
+	if (emmc)
+		return scan_programs(items, true);
+	sd = find_mmc_device(1);
+	if (!sd || (!retry && (sd_failed || !sd->has_init))) {
+		*items = NULL;
+		return SD_NOT_READY;
+	}
+	count = scan_programs(items, false);
+	sd_failed = count < 0;
+	return count;
+}
+
+static int run_selected_program(const char *name, bool emmc)
 {
 	char path[32];
+	int size;
 
 	if (emmc) {
 		if (open_internal(false))
 			return CMD_RET_FAILURE;
-		snprintf(path, sizeof(path), "%s/%s.app", internal.folder, name);
-		return brain_run_internal_app(path);
+		snprintf(path, sizeof(path), "%s/%s.arm", internal.folder, name);
+		size = read_binary(path, true);
+	} else {
+		snprintf(path, sizeof(path), "%s.arm", name);
+		size = sd_files(NULL, path);
 	}
-	snprintf(path, sizeof(path), "app %s", name);
-	return run_command(path, 0);
+	if (size < 0)
+		return CMD_RET_FAILURE;
+	jump_binary(BINARY_BASE, size);
+	return 0;
 }
 
-static void draw_apps(const struct app_item *items, int count, int pos, bool failed, bool emmc)
+static void draw_programs(const struct program_item *items, int count, int pos, bool failed, bool emmc)
 {
 	char buf[128];
 	int i, rows, first;
@@ -132,7 +181,7 @@ static void draw_apps(const struct app_item *items, int count, int pos, bool fai
 	rows = (HELP_Y + HELP_H - ROW_Y) / ROW_STEP;
 	first = pos / rows * rows;
 	box(20, PANEL_Y + 2, SPLIT - 24, BAR - 2, PAPER);
-	label(30, PANEL_Y + 3, emmc ? "Apps / Internal" : "Apps / SD", INK);
+	label(30, PANEL_Y + 3, emmc ? "Bare Metal / Internal" : "Bare Metal / SD", INK);
 	box(0, FOOT_Y, W, BAR, INK);
 	shortcut(10, FOOT_Y + 3, "Up/Dn", "Move");
 	shortcut(146, FOOT_Y + 3, "Left/Right", "Storage");
@@ -140,11 +189,14 @@ static void draw_apps(const struct app_item *items, int count, int pos, bool fai
 	shortcut(532, FOOT_Y + 3, "R", "Refresh");
 	shortcut(690, FOOT_Y + 3, "Esc", "Back");
 	if (count <= 0) {
-		const char *status = "No apps found";
-		const char *help = emmc ? "Copy .app files to\nthe app folder on\ninternal storage." :
-					 "Copy .app files to\nthe SD root.";
+		const char *status = "No programs found";
+		const char *help = emmc ? "Copy .arm files to\nthe app folder on\ninternal storage." :
+					 "Copy .arm files to\nthe SD root.";
 
-		if (count == NO_VOLUME) {
+		if (count == SD_NOT_READY) {
+			status = "SD not ready";
+			help = "Insert an SD card.\nPress R to detect.";
+		} else if (count == NO_VOLUME) {
 			status = "User volume not found";
 			help = "Expected FAT16 with\nBOOK and the app\nfolder.";
 		} else if (count == CANCEL_SEARCH) {
@@ -166,27 +218,28 @@ static void draw_apps(const struct app_item *items, int count, int pos, bool fai
 
 		if (i == pos)
 			box(30, y, SPLIT - 44, ROW_HEIGHT, INK);
-		snprintf(buf, sizeof(buf), "%s %s.app", i == pos ? ">" : " ", items[i].name);
+		snprintf(buf, sizeof(buf), "%s %s.arm", i == pos ? ">" : " ", items[i].name);
 		label(46, y + 1, buf, i == pos ? WHITE_TEXT : INK);
 	}
-	snprintf(buf, sizeof(buf), "%s.app\n%u bytes\n\n%s", items[pos].name,
-		 items[pos].bytes, failed ? "Launch failed.\nCheck the app file." :
-		 "Enter to run.\n\nExit the app to\nreturn here.");
+	snprintf(buf, sizeof(buf), "%s.arm\n%u bytes\n\n%s", items[pos].name,
+		 items[pos].bytes, failed ? "Launch failed.\nCheck the binary." :
+		 "Enter to run.\n\n" BOOT_WARNING);
 	help_text(buf, failed ? ALERT : INK);
 }
 
-static void browse_apps(void)
+static void browse_programs(void)
 {
-	struct app_item *items;
+	struct program_item *items;
 	int count, pos;
-	bool failed, emmc = BRAIN_INTERNAL_BOOT;
+	bool failed, retry = false, emmc = BRAIN_INTERNAL_BOOT;
 
 refresh:
 	pos = 0;
 	failed = false;
-	count = scan_apps(&items, emmc);
+	count = refresh_programs(&items, emmc, retry);
+	retry = false;
 	for (;;) {
-		draw_apps(items, count, pos, failed, emmc);
+		draw_programs(items, count, pos, failed, emmc);
 		brain_blit(canvas, 0, H);
 		failed = false;
 		switch (getchar()) {
@@ -203,13 +256,12 @@ refresh:
 			free(items);
 			goto refresh;
 		case 'r': case 'R':
+			retry = true;
 			free(items);
 			goto refresh;
 		case '\r': case '\n':
 			if (count > 0) {
-				brain_set_font(8 + settings.option[TEXT_SIZE] * 4);
-				clear_screen();
-				failed = run_selected_app(items[pos].name, emmc) != 0;
+				failed = run_selected_program(items[pos].name, emmc) != 0;
 			}
 			break;
 		case 27: case 'q': case 'Q': case 3: case '\b':

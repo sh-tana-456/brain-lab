@@ -19,8 +19,8 @@ make internal-test
 
 1. Windows CE で作業中のファイルを保存し、他のアプリを終了します。既存の同名フォルダがあれば上書きせずに退避します。
 2. PC で本体メモリーを開き、build/BrainLILO フォルダ全体を本体の「アプリ」フォルダの直下にコピーします。index.din は空のままで必要です。
-3. ベアメタルアプリも使う場合は make apps で作った hello.app などを「アプリ」の直下に置きます。
-4. USB 接続を安全に解除し、電源を切って SD を抜きます。通常起動して Windows CE のアプリ一覧で BrainLILO を選びます。初回は Brain Setup Utility の表示、Boot → Apps で Internal が開くこと、hello.app の実行の順で確認します。
+3. ベアメタルアプリも使う場合は make baremetal で作った bars.arm などを「アプリ」の直下に置きます。
+4. USB 接続を安全に解除し、電源を切って SD を抜きます。通常起動して Windows CE のアプリ一覧で BrainLILO を選びます。初回は Brain Setup Utility の表示、Boot → Bare Metal で Internal が開くこと、bars.arm のカラーバー表示の順で確認します。
 
 ~~~text
 本体メモリー/
@@ -32,7 +32,7 @@ make internal-test
     │   ├── BrainLILO-LICENSE.txt
     │   ├── index.din
     │   └── u-boot.bin
-    └── hello.app
+    └── bars.arm
 ~~~
 
 ## 内蔵版と SD 版の違い
@@ -40,7 +40,7 @@ make internal-test
 - 起動時に内蔵の `アプリ/BrainLILO/BRNSETUP.INI` を読みます。フォルダ名は BrainLILO のままにしてください。設定がない場合や内容が不正な場合は初期値を使います。ロゴは組み込み画像です。
 - Setup または Advanced で変更し、左右キーで別タブに移ると、設定を保存して読み戻します。Esc で変更を破棄できます。保存中はリセットしないでください。更新時には既存の BRNSETUP.INI を残してください。
 - Startup Script を有効にすると同じフォルダの指定ファイル（初期値は AUTOEXEC.CMD）を読みます。信頼できるスクリプトのみ使用してください。SD の設定やスクリプトは読みません。
-- Apps では内蔵ストレージから表示します。アプリの実行に SD は不要です。SD 一覧への切り替え、診断ログ保存、コンソールの app コマンドなど SD を指定する操作にはカードが必要です。
+- Bare Metal では内蔵ストレージから表示します。アプリの実行に SD は不要です。SD 一覧への切り替え、診断ログ保存など SD を指定する操作にはカードが必要です。
 - SD 用 edsa3exe.bin は EBOOT 用の形式です。内蔵版は生の u-boot.bin と専用ドライバを使います。旧版の固定 CRC 照合付きドライバから移行するときは、今回の build/BrainLILO の中身をまとめて上書きし、本体を再起動してください。以後、U-Boot だけを変更した場合は ./build.sh --internal で生成した build/BrainLILO/u-boot.bin だけを差し替えます。
 
 ## 実装と確認範囲

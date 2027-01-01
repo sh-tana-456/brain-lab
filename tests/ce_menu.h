@@ -38,9 +38,24 @@ int main(void)
 	assert(disk);
 	make_user_disk(517);
 	install_loader(517);
-	/* Boot, launch an internal app and return to the shell without SD. */
+	/* Boot, simulate an internal program launch without SD. */
 	test("jj\r\rqq", 0);
 	assert(internal_runs == 1 && !launches);
+	find_mmc_device(1)->has_init = 0;
+	test("jj\r\t\r\t\tqq", 0);
+	assert(!sd_probes);
+	allow_probe = 1;
+	program_mode = -1;
+	test("jj\r\tRqq", 0);
+	assert(sd_probes == 1);
+	find_mmc_device(1)->has_init = 1;
+	test("jj\r\tqq", 0);
+	assert(sd_probes == 1);
+	program_mode = 1;
+	test("jj\r\tr\t\tqq", 0);
+	assert(sd_probes == 3);
+	allow_probe = 0;
+	puts("PASS: SD probe only on R when uninitialized or after failure");
 	test("s\rj\r\002q", 0);
 	assert(!writes && !reads && cell_width == 12);
 	settings = defaults;
@@ -65,5 +80,5 @@ int main(void)
 	assert(!internal_setup(&defaults));
 	assert(!reads && !writes);
 	free(disk);
-	puts("PASS: internal boot menu, app launch and FAT settings without SD");
+	puts("PASS: internal boot menu, program launch and FAT settings without SD");
 }
