@@ -6,3 +6,7 @@
 	path = external/nkbin_maker
 	url = https://github.com/brain-hackers/nkbin_maker.git
 	shallow = true
+[submodule "external/brainlilo"]
+	path = external/brainlilo
+	url = https://github.com/brain-hackers/brainlilo.git
+	shallow = true

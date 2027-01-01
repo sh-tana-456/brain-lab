@@ -1,0 +1,180 @@
+--- a/BrainLILODrv.h
++++ b/BrainLILODrv.h
+@@ -3,4 +3,4 @@
+ 
+ #define _LIN_ACCESS_CTL_CODE(_Function) CTL_CODE(FILE_DEVICE_UNKNOWN, _Function, METHOD_BUFFERED, FILE_ANY_ACCESS)
+ 
+-#define IOCTL_LIN_DO_LINUX _LIN_ACCESS_CTL_CODE(0x804)
++#define IOCTL_LIN_BOOT_LOCAL _LIN_ACCESS_CTL_CODE(0x805)
+--- a/BrainLILO.cpp
++++ b/BrainLILO.cpp
+@@ -15,10 +15,11 @@
+     g_initialized = true;
+ }
+ 
+-static void getThisDllDirectoryPath(LPWSTR buffer)
++static bool getThisDllDirectoryPath(LPWSTR buffer)
+ {
+-    // retrive the path of the application.
+-    GetModuleFileName(g_hInstance, buffer, 512);
++    DWORD count = GetModuleFileName(g_hInstance, buffer, MAX_PATH);
++    if (!count || count >= MAX_PATH)
++        return false;
+ 
+     const size_t notFound = (size_t)-1;
+     size_t i = 0;
+@@ -33,10 +34,10 @@
+         i++;
+     }
+ 
+-    if (j == notFound)
+-        return;
+-
++    if (j == notFound || j + 20 >= MAX_PATH)
++        return false;
+     buffer[j] = 0;
++    return true;
+ }
+ 
+ static bool isDriverLoaded()
+@@ -66,35 +67,22 @@
+ 
+     wchar_t driverPath[1024];
+ 
+-    getThisDllDirectoryPath(driverPath);
+-
+     TCHAR newDriverPath[128];
+-
+-    getThisDllDirectoryPath(driverPath);
++    if (!getThisDllDirectoryPath(driverPath))
++        return;
+     wcscat(driverPath, L"\\BrainLILODrv.dll");
+-    wcscpy(newDriverPath, L"\\Windows\\BrainLILODrv.dll");
++    wcscpy(newDriverPath, L"\\Windows\\LabLILODrv.dll");
+ 
+     {
+-        wchar_t buf[1024];
+-        swprintf(buf, L"BrainLILO: copying \"%ls\" to \"%ls\"", driverPath, newDriverPath);
+-        OutputDebugString(buf);
+-    }
+-
+-    if (!CopyFile(driverPath, newDriverPath, FALSE))
+-    {
+-
+-        if (GetFileAttributes(newDriverPath) == (DWORD)-1)
+-        {
+-            OutputDebugString(L"BrainLILO: failed to copy");
++        if (!CopyFile(driverPath, newDriverPath, FALSE))
+             return;
+-        }
+     }
+ 
+     OutputDebugString(L"BrainLILO: registering BrainLILODriver...");
+ 
+     try
+     {
+-        driver = RegisterDevice(L"LIN", 0, L"\\Windows\\BrainLILODrv.dll", 0);
++        driver = RegisterDevice(L"LIN", 0, L"\\Windows\\LabLILODrv.dll", 0);
+ 
+         if (driver == INVALID_HANDLE_VALUE)
+             driver = NULL;
+@@ -102,7 +90,7 @@
+         if (!driver)
+         {
+ 
+-            driver = RegisterDevice(L"LIN", 0, L"BrainLILODrv.dll", 0);
++            driver = RegisterDevice(L"LIN", 0, L"LabLILODrv.dll", 0);
+ 
+             if (driver == INVALID_HANDLE_VALUE)
+                 driver = NULL;
+@@ -158,5 +146,11 @@
+     loadDriverIfNeeded();
+     openDriver();
+ 
+-    return DeviceIoControl(g_helperHandle, IOCTL_LIN_DO_LINUX, NULL, 0, NULL, 0, NULL, NULL);
++    wchar_t path[MAX_PATH];
++    DWORD returned = 0;
++    if (!g_helperHandle || !getThisDllDirectoryPath(path))
++        return FALSE;
++    wcscat(path, L"\\u-boot.bin");
++    return DeviceIoControl(g_helperHandle, IOCTL_LIN_BOOT_LOCAL, path,
++                           (wcslen(path) + 1) * sizeof(wchar_t), NULL, 0, &returned, NULL);
+ }
+\ No newline at end of file
+--- a/BrainLILODrv.cpp
++++ b/BrainLILODrv.cpp
+@@ -17,6 +17,7 @@
+ 
+ #include "BrainLILODrv.h"
+ #include "models.h"
++#include "target.h"
+ 
+ typedef void (*FileSystemPowerFunctionProc)(DWORD);
+ static FileSystemPowerFunctionProc FileSystemPowerFunction;
+@@ -188,7 +189,7 @@
+     return brainGen;
+ }
+ 
+-static bool doLinux()
++static bool bootLocal(const std::wstring &fn)
+ {
+     std::wifstream iVersion;
+     std::wstring line, model;
+@@ -196,7 +197,6 @@
+     std::wsmatch match;
+     BrainGen brain_gen = UnknownGen;
+ 
+-    std::wstring fn(L"\\Storage Card\\loader\\");
+     HANDLE hUBoot;
+     DWORD wReadSize;
+ 
+@@ -222,20 +222,12 @@
+     outputDebugMessage(L"BrainLILO: internal model name: %s", model.c_str());
+ 
+     auto iter = models.find(model);
+-    if (iter != models.end())
++    if (iter == models.end() || model != BRAIN_CE_MODEL)
+     {
+-        model = iter->second;
+-    }
+-    else
+-    {
+-        outputDebugMessage(L"BrainLILO: internal model name %s is unknown, falling back to u-boot.bin", model.c_str());
+-        model = L"u-boot.bin";
++        ShowMessage(L"Unsupported model: " + model, L"BrainLILO", MB_ICONWARNING);
++        return false;
+     }
+-
+-    fn += model;
+-    outputDebugMessage(L"BrainLILO: opening Bootloader file: %s", fn.c_str());
+-
+-    brain_gen = SelectGen(model);
++    brain_gen = SelectGen(iter->second);
+     SetAddress(brain_gen);
+ 
+     hUBoot = CreateFile(fn.c_str(), GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+@@ -277,15 +269,16 @@
+ 
+     switch (dwIoControlCode)
+     {
+-    case IOCTL_LIN_DO_LINUX:
+-        if (!doLinux())
+-        {
+-            if (FileSystemPowerFunction)
+-                FileSystemPowerFunction(FSNOTIFY_POWER_ON);
++    case IOCTL_LIN_BOOT_LOCAL:
++    {
++        if (!pInBuf || nInBufSize < 2 * sizeof(wchar_t) ||
++            nInBufSize > MAX_PATH * sizeof(wchar_t) || nInBufSize % sizeof(wchar_t))
+             return FALSE;
+-        }
+-
+-        return TRUE;
++        const wchar_t *path = reinterpret_cast<const wchar_t *>(pInBuf);
++        if (path[nInBufSize / sizeof(wchar_t) - 1] != 0)
++            return FALSE;
++        return bootLocal(path);
++    }
+     }
+     return FALSE;
+ }

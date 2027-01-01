@@ -84,7 +84,7 @@ static void layout(int tab)
 	bool setup = tab == SETUP_TAB || tab == ADVANCED_TAB;
 
 	if (!setup)
-		ui_width = 8 + 4 * settings[MENU_SIZE];
+		ui_width = 8 + 4 * settings.option[MENU_SIZE];
 	box(0, 0, W, H, PAPER);
 	box(0, 0, W, BAR, INK);
 	label(16, 3, "Brain Setup Utility", WHITE_TEXT);
@@ -156,8 +156,8 @@ static void menu_help(int id, const char *error)
 	static const char *const info[] = {
 		"Start the original\ndictionary.\n\nRemove the SD card\nwhen prompted.",
 		"Open the U-Boot\ncommand console.\n\nType brainmenu to\nreturn here.",
-		"Boot Brainux from\nthe SD card.\n\nRequires a kernel,\nDTB and Debian.",
-		"Browse .app files\non the boot SD.\n\nEnter opens the\napplication list."
+		"Linux boot is not\nconfigured yet.",
+		"Browse .app files.\n\nEnter opens Apps.\nLeft/Right switches\nSD and internal\nstorage."
 	};
 
 	help_text(error ? error : info[id], error ? ALERT : INK);

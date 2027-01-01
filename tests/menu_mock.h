@@ -8,7 +8,7 @@
 #define U_BOOT_CMD(...)
 struct cmd_tbl {int x;};
 static char *seq;
-static int resets,loads,fail,checks,paused;
+static int resets,paused;
 static int mock_key(void){assert(*seq);return *seq++;}
 #define getchar mock_key
 static void video_clear(void){}
@@ -22,9 +22,8 @@ static int launches;
 static int run_command(char *s,int f){
  if (!strncmp(s,"app ",4)) {assert(!paused); launches++; assert(!strcmp(s,"app pairs") || !strcmp(s,"app hello"));return launches==1;}
  if(!strcmp(s,"reset")){resets++;return 0;}
- assert(paused);
- if(!strcmp(s,"run mmcboot")){loads++;return 1;}
- return ++checks==fail;
+ assert(0 && "unexpected command");
+ return 1;
 }
 #define CMD_RET_FAILURE 1
 #include <stdint.h>
@@ -88,17 +87,20 @@ static unsigned long get_timer(unsigned long base){ static unsigned long t;retur
 static int ready;
 static int tstc(void){return ready;}
 static int fs_set_blk_dev(const char *bus,const char *dev,int type){
+ assert(!BRAIN_INTERNAL_BOOT);
  assert(!strcmp(bus,"mmc")&&!strcmp(dev,"1:1")&&type==1);return 0;
 }
 static int fs_size(const char *name,loff_t *size){
- if(!strcmp(name,"AUTOEXEC.CMD")){*size=5;return 0;}
+ if(!strcmp(name,"boot_2.cmd")){*size=5;return 0;}
+ if(!strcmp(name,"DIAG.TXT")){assert(paused);*size=strlen(diag);return !*size;}
  if(!strcmp(name,"BRNSETUP.INI")){*size=strlen(cfg);return !exists;}
  reads++;
  if(!present || strcmp(name,present==1?"logo.jpg":"logo.jpeg"))return 1;
  FILE *f=fopen("fixture.jpg","rb");assert(f); fseek(f,0,SEEK_END);*size=ftell(f);fclose(f);return 0;
 }
 static int fs_read(const char *name,ulong addr,loff_t off,loff_t n,loff_t *got){
- if(!strcmp(name,"AUTOEXEC.CMD")){assert(paused);memcpy((void*)addr,"reset",5);*got=5;return 0;}
+ if(!strcmp(name,"boot_2.cmd")){assert(paused);memcpy((void*)addr,"reset",5);*got=5;return 0;}
+ if(!strcmp(name,"DIAG.TXT")){assert(paused);memcpy((void*)addr,diag,n);*got=n;return 0;}
  if(!strcmp(name,"BRNSETUP.INI")){memcpy((void*)addr,cfg,n);*got=n;return 0;}
  FILE *f=fopen("fixture.jpg","rb");*got=fread((void*)addr,1,n,f);fclose(f);return 0;
 }
@@ -109,6 +111,8 @@ static int fs_read(const char *name,ulong addr,loff_t off,loff_t n,loff_t *got){
 #define MXC_AHB_CLK 1
 static unsigned mxc_get_clock(int id){return id?151000000:454000000;}
 static struct {unsigned long ram_size;} sim_gd={128UL<<20}, *gd=&sim_gd;
+static u8 *disk;
+static ulong disk_blocks=2049;
 struct mmc {int has_init; unsigned long long capacity_user;};
 static struct mmc *find_mmc_device(int dev){
  static struct mmc devices[2]={{0,0},{1,1920ULL<<20}};
@@ -116,17 +120,22 @@ static struct mmc *find_mmc_device(int dev){
 }
 
 #define CONFIG_SYS_CBSIZE 256
-struct blk_desc {ulong hwpart, blksz, lba;};
-static int mmc_init(struct mmc *m){assert(m==find_mmc_device(0));m->capacity_user=2049*512;return 0;}
+struct blk_desc {ulong hwpart, blksz, lba; int devnum;};
+static int mmc_init(struct mmc *m){assert(m==find_mmc_device(0));m->capacity_user=disk_blocks*512;return 0;}
 static struct blk_desc *mmc_get_blk_desc(struct mmc *m){
- static struct blk_desc d={0,512,2049};return &d;
+ static struct blk_desc d={0,512,2049};d.lba=disk_blocks;return &d;
 }
 static int read_error;
+static ulong sectors_read;
 static ulong blk_dread(struct blk_desc *d,ulong l,ulong n,u8 *buf){
- assert(l+n<=2049 && n<=256);
+ assert(l+n<=disk_blocks && n<=256);
+ sectors_read+=n;
  if(read_error)return 0;
+ if(disk){memcpy(buf,disk+l*512,n*512);return n;}
  memset(buf,0,n*512);
  if(!l){buf[510]=85;buf[511]=170;buf[450]=11;buf[458]=1;}
  else if(l==2048) memcpy(buf+64,"ECEC",4);
  return n;
 }
+
+#include "fat_host.h"

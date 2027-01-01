@@ -1,5 +1,7 @@
 # PW-SH3 自作U-Boot 設定ガイド
 
+[内蔵版](brainlilo.md) では組み込みロゴを使います。設定と Startup Script の場所は内蔵版が `アプリ/BrainLILO/`、SD 版が起動 SD の直下です。
+
 ## 起動ロゴと Brain Setup Utility
 
 ![標準の起動ロゴ](logo.png)
@@ -21,9 +23,9 @@
 
 Setupで Boot logo を選び、Enterで一覧を開きます。上下で Enabled（表示）または Disabled（非表示）を選び、Enterで確定します。Escで一覧を閉じると選択前の値に戻ります。Setupで左右キーで別タブへ移動すると適用されます。
 
-## SDへの設定保存
+## 設定の保存と読み込み
 
-Setup または Advanced から左右キーで別タブへ移動すると、変更がある場合またはDで初期化した場合にSD直下の `BRNSETUP.INI` に全6項目を保存し、読み戻して確認します。EscでSetupを抜けると変更を破棄します。Dで初期値に戻した場合も左右キーで適用します。Disabledでは次回起動からJPEGと内蔵ロゴの両方を省略します。
+Setup または Advanced から左右キーで別タブへ移動すると、変更がある場合またはDで初期化した場合に起動元の `BRNSETUP.INI` に全6項目を保存し、読み戻して確認します。EscでSetupを抜けると変更を破棄します。Dで初期値に戻した場合も左右キーで適用します。Disabledでは次回起動からJPEGと内蔵ロゴの両方を省略します。
 
 ```ini
 [Brain]
@@ -54,9 +56,16 @@ Boot から左キーで Tools を開きます。右キーで Boot に戻りま�
 
 ![Advanced タブで有効にした例](advanced.png)
 
-Boot から右キーを2回押して Advanced を開きます。Startup Script File で Enter を押すと、既定の `AUTOEXEC.CMD` と `STARTUP.CMD` から選べます。
+Boot から右キーを2回押して Advanced を開き、Startup Script File で Enter を押します。
 
-1. 信頼できる起動 SD の直下に `AUTOEXEC.CMD` を用意します。[前回の3セクタを読む例](AUTOEXEC.CMD) は通常の `LOGnnn.TXT` に出力します。ビルド時には自動コピーされません。
+![起動スクリプトのファイル名を編集する画面](filename.png)
+
+- そのまま文字を打つと名前全体を置き換えます。元の名前を編集するには先に ← / → でカーソルを動かします。
+- Backspace は直前の文字、Delete はカーソル位置の文字を削除します。全選択中はどちらでも全消去できます。Ctrl+U も全消去です。
+- 拡張子を含めて半角英数字、ドット、ハイフン、アンダースコアで 1〜31 文字です。ドットは先頭と末尾には使えません。Brain では記号キーと M でドットを入力できます。
+- Enter で確定、Esc で編集を取り消します。確定後に左右キーでタブを移ると 起動元の `BRNSETUP.INI` に保存されます。ファイル自体の作成や改名は行いません。
+
+1. 起動元の設定ファイルと同じ場所に指定した名前のファイル（初期値は `AUTOEXEC.CMD`）を用意します。[前回の3セクタを読む例](AUTOEXEC.CMD) は通常の `LOGnnn.TXT` に出力します。ビルド時には自動コピーされません。
 2. Advanced → Startup Script → Enabled を選んで Enter で確定し、左右キーで適用します。初期値は Disabled です。
 3. 次の起動時に Startup Script の表示中に任意のキーを押すと、その回だけスキップします。2 秒待つと順に実行します。コンソールから `brainmenu` で戻っても再実行しません。
 
@@ -86,11 +95,22 @@ logstartから最大約64KiBを記録します。logsaveで記録を止め、起
 
 ## Appsから起動する
 
-BootのAppsを選んでEnterを押すと、SDの第1パーティション直下にある.appファイルを名前順に表示します。拡張子を除いて英数字1〜8文字の名前が対象です。ディレクトリは検索しません。起動時に既存のappコマンドで形式とCRCを検査します。自分で用意した信頼できるアプリを使用してください。
+Boot → Apps を開き、**左右キーまたは Tab** で保存先を切り替えます。SD 版では操作中に SD を抜かないでください。
 
-![アプリ一覧](apps.png)
+| 表示 | 検索場所 |
+| --- | --- |
+| Apps / SD | 起動 SD の FAT 第1パーティション直下 |
+| Apps / Internal | 本体メモリーの「アプリ」フォルダ直下 |
 
-上下で移動、Enterで実行、Rで再読込、EscまたはQでBootに戻ります。付属のhelloとpairsはQで終了すると一覧に戻ります。SetupのStart itemでAppsを選ぶと次回の初期選択になります。
+1. `make apps` で作成した `build/hello.app` などを、使用する場所にコピーします。内蔵側は Windows CE 等で本体メモリーの「アプリ」フォルダに置きます。既存のファイルを上書きしないでください。ファイル名は半角英数字 1〜8 文字と拡張子 `.app` です。
+2. 内蔵側を初めて選ぶと、Tools の診断結果と起動 SD 直下の `DIAG.TXT` を索引として使います。保存済みのファイルがあればそのまま使えます。索引がない場合や位置を確認できない場合はパーティション表を探し、見つからなければ順次探索します。進捗表示中は Esc または Q で中断できます。検出した位置は再起動まで RAM に保持します。見つからない場合は R で再試行、左右キーで SD に戻れます。
+3. 上下キーで選択し、Enter で実行します。アプリが終了すると同じ一覧に戻ります。R は再読込、Esc または Q は Boot に戻る操作です。Setup → Start item の Apps は起動時のカーソル位置を指定します。
+
+![SD の表示例](apps.png)
+
+![内蔵の表示例（テスト用データ）](internal.png)
+
+内蔵の探索と読込は読み取り専用です。アプリ本体はハードウェアを直接操作できるため、信頼できる Brain Lab 用のファイルだけを実行してください。CRC は破損検出用です。コンソールの `app hello` は従来どおり SD を使います。
 
 ## 文字を大きくする
 
@@ -110,7 +130,7 @@ BootのAppsを選んでEnterを押すと、SDの第1パーティション直下�
 | Start item | Windows CE、U-Boot Command Console、Linux、Apps | U-Boot Command Console |
 | Boot logo | Disabled、Enabled | Enabled |
 | Startup Script | Disabled、Enabled | Disabled |
-| Startup Script File | AUTOEXEC.CMD、STARTUP.CMD | AUTOEXEC.CMD |
+| Startup Script File | SD 直下のファイル名（最大 31 文字） | AUTOEXEC.CMD |
 
 **Start item** は最初にカーソルを合わせる項目です。自動起動はしません。
 
@@ -131,7 +151,7 @@ BootのAppsを選んでEnterを押すと、SDの第1パーティション直下�
 
 - **U-Boot Command Console** では `help` でコマンド一覧、`brain` で本体情報を表示します。`keytest` はキーの押下と解放を表示し、Qで終了します。`cls` で画面を消去します。
 - **Windows CE** では案内画面が出たらSDカードを抜き、Yで再起動します。カードを挿したままだと再びU-Bootが起動します。Y以外のキーでメニューに戻れます。
-- **Linux** にはSDの第1パーティション（FAT）に `zImage` と `imx28-pwsh3.dtb`、第2パーティション（ext4）にDebianのルートファイルシステムが必要です。U-Bootだけを入れたカードでは起動できません。
+- **Linux** は起動先の予約項目です。Enter で未実装の案内を表示し、Boot 画面に留まります。SD の読み込みや起動処理は行いません。
 
 ## ビルドと初期値
 

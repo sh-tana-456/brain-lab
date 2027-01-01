@@ -37,3 +37,11 @@ log-test: | build
 	sed -n '/^static int do_logstart/,$$p' firmware/commands/commands.c >build/log_cmd.inc
 	cc -Ibuild -fsanitize=address,undefined tests/log.c -o build/log-test
 	build/log-test
+
+.PHONY: internal
+internal: | build
+	JOBS=$(JOBS) bash tools/firmware.sh --internal
+	bash tools/brainlilo.sh
+
+.PHONY: internal-test
+internal-test: internal menu-test

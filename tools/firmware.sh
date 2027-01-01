@@ -51,8 +51,17 @@ for file in "${files[@]}"; do
     copy_changed "$file" "$tree/$BOARD_DIR/${file##*/}"
 done
 copy_changed firmware/loader/brainapp.c "$tree/cmd/brainapp.c"
+copy_changed firmware/loader/brain_loader.h "$tree/include/brain_loader.h"
 copy_changed sdk/include/brain_api.h "$tree/include/brain_api.h"
-make -C "$tree" CROSS_COMPILE=arm-linux-gnueabi- -j"$JOBS" LOCALVERSION=-brain-lab u-boot.sb
+if [[ ${1:-} == --internal ]]; then
+    make -C "$tree" CROSS_COMPILE=arm-linux-gnueabi- -j"$JOBS" LOCALVERSION=-brain-lab BRAIN_INTERNAL=1 u-boot.bin
+    LC_ALL=C arm-linux-gnueabi-readelf -h "$tree/u-boot" | grep -E 'Entry point address: +0x40200000$' ||
+        { echo "Unexpected U-Boot entry point" >&2; exit 1; }
+    mkdir -p build/internal
+    copy_changed "$tree/u-boot.bin" build/internal/u-boot.bin
+    exit 0
+fi
+make -C "$tree" CROSS_COMPILE=arm-linux-gnueabi- -j"$JOBS" LOCALVERSION=-brain-lab BRAIN_INTERNAL= u-boot.sb
 make -C "$work/src/nkbin_maker" bsd-ce
 "$work/src/nkbin_maker/bsd-ce" -o "$work/$OUTPUT" "$tree/u-boot.bin"
 copy_changed "$work/$OUTPUT" "build/$OUTPUT"

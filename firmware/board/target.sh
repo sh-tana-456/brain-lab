@@ -3,3 +3,4 @@
 BOARD_DIR=board/sharp/pwsh3
 DEFCONFIG=pwsh3_defconfig
 OUTPUT=edsa3exe.bin
+CE_MODEL=ED-SH3

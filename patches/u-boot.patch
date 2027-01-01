@@ -10,7 +10,7 @@ index e885c9f4..e183ea88 100644
 +BRAIN_FONT ?= 8
 +BRAIN_MENU ?= 3
 +BRAIN_FIRST ?= 1
-+CFLAGS_bootselect.o += -DBRAIN_FONT=$(BRAIN_FONT) -DBRAIN_MENU=$(BRAIN_MENU) -DBRAIN_FIRST=$(BRAIN_FIRST)
++CFLAGS_bootselect.o += -DBRAIN_FONT=$(BRAIN_FONT) -DBRAIN_MENU=$(BRAIN_MENU) -DBRAIN_FIRST=$(BRAIN_FIRST) $(if $(BRAIN_INTERNAL),-DBRAIN_INTERNAL_BOOT=1)
 +obj-y	:= pwsh3.o keyboard.o commands.o bootselect.o bootlogo.o tjpgd.o
  else
  obj-y	:= iomux.o

@@ -4,14 +4,17 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 usage() {
-    echo "Usage: ./build.sh [--clean] [--sd [D:]] [--dry-run]"
+    echo "Usage: ./build.sh [--clean] [--internal | --sd [D:]] [--dry-run]"
+    echo "--internal builds the Windows CE launcher in build/BrainLILO/."
     echo "Build firmware only. --sd copies only edsa3exe.bin (WSL)."
 }
 
 drive=
+internal=0
 dry=0
 while (( $# )); do
     case "$1" in
+        --internal) internal=1 ;;
         --sd)
             drive=D
             if [[ ${2:-} =~ ^[a-zA-Z]:?$ ]]; then
@@ -25,6 +28,13 @@ while (( $# )); do
     esac
     shift
 done
+if (( internal )); then
+    if [[ -n $drive || $dry == 1 ]]; then
+        echo "--internal cannot be combined with --sd or --dry-run" >&2
+        exit 2
+    fi
+    exec make internal
+fi
 if [[ -z $drive && $dry == 1 ]]; then
     echo "--dry-run requires --sd" >&2
     exit 2

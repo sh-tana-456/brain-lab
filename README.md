@@ -15,12 +15,16 @@ docker compose build
 docker compose run --rm --user "$(id -u):$(id -g)" builder make all preview
 ~~~
 
-すでに取得済みでexternalが空なら、先に git submodule update --init --recursive を実行します。Dockerを使わない場合は[開発メモ](docs/development.md)を参照してください。Linux用SDイメージはこのビルドに含みません。
+すでに取得済みでexternalが空なら、先に git submodule update --init --recursive を実行します。Dockerを使わない場合は[開発メモ](docs/development.md)を参照してください。
 
 起動ファイルは `build/edsa3exe.bin`、アプリは `build/*.app`、メニューのプレビューは `build/menu/` に生成されます。GitHub Actions は無効です。
 
 - [BIOSの使い方と設定](docs/setup.md)
 - [Git管理・上流の更新・配布](docs/repository.md)
+
+## Windows CE から内蔵版を起動する
+
+SD なしで使用する場合は [BrainLILO の手順](docs/brainlilo.md) に従って CeGCC を用意し、`./build.sh --internal` を実行します。生成した `build/BrainLILO` フォルダを本体メモリーの「アプリ」直下にコピーします。
 
 ## WSLからBIOSだけ更新する
 
@@ -46,7 +50,7 @@ Windows側で認識された書き込み可能なリムーバブルFAT/FAT32で�
 | build/hello.app | 文字表示・キー入力 |
 | build/pairs.app | 描画・キー入力・時間制御 |
 
-すでにアプリがある場合は edsa3exe.bin だけを更新してください。SDを安全に取り外し、Brainの **Boot → Apps** でEnterを押します。SD直下のアプリが名前順に並びます。
+すでにアプリがある場合は edsa3exe.bin だけを更新してください。SDを安全に取り外し、Brainの **Boot → Apps** でEnterを押します。最初は SD 直下のアプリが名前順に並びます。左右キーで [内蔵ストレージの「アプリ」フォルダ](docs/setup.md#appsから起動する) に切り替えられます。
 
 ![Apps一覧](docs/apps.png)
 
@@ -83,7 +87,6 @@ make build/demo.app
 SD直下へ `demo.app` だけをコピーし、`app demo` を実行します。ファイル名の本体は半角小文字英数字1〜8文字です。アプリ変更時にU-Bootの再ビルドは不要です。
 
 - [開発環境、API、メモリ配置、テストと復旧](docs/development.md)
-- [2GB版Debianの起動・USB接続・SSH・apt](docs/linux.md)
 
 ## ライセンス
 

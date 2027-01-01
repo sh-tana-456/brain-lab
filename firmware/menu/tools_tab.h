@@ -2,6 +2,8 @@
 /* Read only the user area, without switching the console's MMC device. */
 #define SCAN_BATCH 256
 #define SCAN_LIMIT 256
+#define DIAG_FILE "DIAG.TXT"
+#define DIAG_CAPACITY 16384
 static struct {
 	ulong next, total;
 	unsigned int count, page;
@@ -68,20 +70,29 @@ static void draw_tools(int row, bool busy, const char *note)
 	brain_blit(canvas, 0, H);
 }
 
-static void scan_emmc(void)
+static struct blk_desc *emmc_user_device(void)
 {
 	struct mmc *card = find_mmc_device(0);
 	struct blk_desc *dev;
+
+	if (!card || mmc_init(card))
+		return NULL;
+	dev = mmc_get_blk_desc(card);
+	if (!dev || dev->hwpart || dev->blksz != 512 || !dev->lba ||
+	    dev->lba != (card->capacity_user >> 9) || dev->lba > ~0UL)
+		return NULL;
+	return dev;
+}
+
+static void scan_emmc(void)
+{
+	struct blk_desc *dev = emmc_user_device();
 	ulong last = get_timer(0), n, i;
 	u8 *data;
 
 	memset(&scan, 0, sizeof(scan));
 	scan.status = "Cannot open eMMC user area";
-	if (!card || mmc_init(card))
-		return;
-	dev = mmc_get_blk_desc(card);
-	if (!dev || dev->hwpart || dev->blksz != 512 || !dev->lba ||
-	    dev->lba != (card->capacity_user >> 9) || dev->lba > ~0UL)
+	if (!dev)
 		return;
 	scan.total = dev->lba;
 	data = memalign(ARCH_DMA_MINALIGN, SCAN_BATCH * 512);
@@ -135,7 +146,7 @@ static const char *save_scan(void)
 {
 	const char *input = env_get("stdin");
 	char *saved = strdup(input ? input : "serial");
-	char *data = memalign(ARCH_DMA_MINALIGN, 16384);
+	char *data = memalign(ARCH_DMA_MINALIGN, DIAG_CAPACITY);
 	unsigned int i, len;
 	loff_t written;
 	bool ok = false;
@@ -149,7 +160,7 @@ static const char *save_scan(void)
 			       scan.hits[i].sector, scan.hits[i].type);
 	gpio_direction_output(MX28_PAD_SSP2_SS2__GPIO_2_21, 0);
 	mdelay(50);
-	ok = !open_sd() && !fs_write("DIAG.TXT", (ulong)data, 0, len, &written) &&
+	ok = !open_sd() && !fs_write(DIAG_FILE, (ulong)data, 0, len, &written) &&
 	     written == len;
 	gpio_direction_input(MX28_PAD_SSP2_SS2__GPIO_2_21);
 	env_set("stdin", saved);
