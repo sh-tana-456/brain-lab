@@ -4,7 +4,7 @@
 
 ## 起動ロゴと Brain Setup Utility
 
-![標準の起動ロゴ](logo.png)
+![標準の起動ロゴ](images/logo.png)
 
 起動時に約1.5秒表示します。任意のキーでスキップできます。コマンド画面から `brainmenu` で戻ったときは再表示しません。
 
@@ -15,11 +15,11 @@
 - 画像がない場合や読み込みに失敗した場合は内蔵ロゴを使います。画像を外すにはSD上の両方のファイル名を変更します。
 - デコードには [TJpgDec R0.03](https://elm-chan.org/fsw/tjpgd/00index.html) を使用しています。起動時に読み込むため、信頼できる画像を使ってください。
 
-![Bootタブ](boot.png)
+![Bootタブ](images/boot.png)
 
 ## 設定の選択とロゴのオン・オフ
 
-![UIフォントの選択](popup.png)
+![UIフォントの選択](images/popup.png)
 
 Setupで Boot logo を選び、Enterで一覧を開きます。上下で Enabled（表示）または Disabled（非表示）を選び、Enterで確定します。Escで一覧を閉じると選択前の値に戻ります。Setupで左右キーで別タブへ移動すると適用されます。
 
@@ -45,7 +45,7 @@ startup_script_file=AUTOEXEC.CMD
 
 Boot から左キーで Tools を開きます。右キーで Boot に戻ります。
 
-![Tools の表示例。テスト用の仮想データ](tools.png)
+![Tools の表示例。テスト用の仮想データ](images/tools.png)
 
 - **Scan internal eMMC** で Enter を押すと、内蔵 eMMC（mmc 0）のユーザー領域を先頭から読みます。128 KiB ごとに処理し、Esc または Q で中断できます。電源に余裕のある状態で実行してください。
 - 512 バイト境界で FAT16、FAT32、exFAT、MBR、Windows CE ROM の目印を探します。結果は候補で、ファイルシステムの正常性や用途は確定できません。256 件に達するか読み取りに失敗すると停止します。
@@ -54,11 +54,11 @@ Boot から左キーで Tools を開きます。右キーで Boot に戻りま�
 
 ## Startup Script で起動時にコマンドを実行する
 
-![Advanced タブで有効にした例](advanced.png)
+![Advanced タブで有効にした例](images/advanced.png)
 
 Boot から右キーを2回押して Advanced を開き、Startup Script File で Enter を押します。
 
-![起動スクリプトのファイル名を編集する画面](filename.png)
+![起動スクリプトのファイル名を編集する画面](images/filename.png)
 
 - そのまま文字を打つと名前全体を置き換えます。元の名前を編集するには先に ← / → でカーソルを動かします。
 - Backspace は直前の文字、Delete はカーソル位置の文字を削除します。全選択中はどちらでも全消去できます。Ctrl+U も全消去です。
@@ -75,7 +75,7 @@ Boot から右キーを2回押して Advanced を開き、Startup Script File �
 
 BootでIを押すとInfoを開きます。Rで再取得、EscでBootに戻ります。CPUとSoCの名称、画面仕様はボード定義です。クロック、RAM、起動時間、入力、初期化済みのストレージ容量はU-Bootの値です。表示例の数値はホストテスト用です。ビルド日時は再現用の固定値です。
 
-![Info](info.png)
+![Info](images/info.png)
 
 U-Boot Command Consoleで次のように使います。
 
@@ -104,13 +104,13 @@ SD が未初期化の場合や前回の一覧取得に失敗した場合、SD �
 | Bare Metal / SD | 起動 SD の FAT 第1パーティション直下 |
 | Bare Metal / Internal | 本体メモリーの「アプリ」フォルダ直下 |
 
-1. `make baremetal` で作成した `build/bars.arm` などを、使用する場所にコピーします。内蔵側は Windows CE 等で本体メモリーの「アプリ」フォルダに置きます。既存のファイルを上書きしないでください。ファイル名は半角英数字 1〜8 文字と拡張子 `.arm` です。
+1. 別途用意した .arm ファイル（例として brain-baremetal の bars.arm）を、使用する場所にコピーします。内蔵側は Windows CE 等で本体メモリーの「アプリ」フォルダに置きます。既存のファイルを上書きしないでください。ファイル名は半角英数字 1〜8 文字と拡張子 `.arm` です。
 2. 内蔵側を初めて選ぶと、Tools の診断結果と起動 SD 直下の `DIAG.TXT` を索引として使います。保存済みのファイルがあればそのまま使えます。索引がない場合や位置を確認できない場合はパーティション表を探し、見つからなければ順次探索します。進捗表示中は Esc または Q で中断できます。検出した位置は再起動まで RAM に保持します。見つからない場合は R で再試行、左右キーで SD に戻れます。
 3. 上下キーで選択し、Enter で実行します。**実行後は BIOS に戻れません。本体をリセットして再起動してください。** 実行前の一覧では R で再読込、Esc または Q で Boot に戻ります。Setup → Start item の Bare Metal は起動時のカーソル位置を指定します。
 
-![SD の表示例](baremetal.png)
+![SD の表示例](images/baremetal.png)
 
-![内蔵の表示例（テスト用データ）](internal.png)
+![内蔵の表示例（テスト用データ）](images/internal.png)
 
 内蔵の探索と読込は読み取り専用です。アプリ本体はハードウェアを直接操作できるため、[指定のメモリ配置](development.md)でビルドした信頼できる ARM バイナリだけを実行してください。拡張子を変えただけの起動イメージや ELF は実行できません。
 
@@ -121,7 +121,7 @@ SD が未初期化の場合や前回の一覧取得に失敗した場合、SD �
 3. メニュー、右側の説明、画面下端のキーガイドは **UI font** でまとめて変更します。
 4. **←** で変更を適用してBootに戻ります。**U-Boot Command Console** を選ぶと、変更した文字サイズでコマンドを入力できます。
 
-![SETUPで12×24を選択したプレビュー](setup.png)
+![SETUPで12×24を選択したプレビュー](images/setup.png)
 
 設定は再起動後も維持されます。内蔵ストレージには書き込みません。
 

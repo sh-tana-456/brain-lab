@@ -1,64 +1,35 @@
-# ベアメタルC開発
+# Brain Setup Utility 開発メモ
 
-## 最初のプログラム
+## ファームウェアのビルド
 
-WSL または Linux のリポジトリ直下で実行します。GNU Make と ARM 用 GCC、binutils を使います。Ubuntu でベアメタル用だけを導入する場合は `sudo apt install make gcc-arm-none-eabi binutils-arm-none-eabi` で準備できます。U-Boot のビルドには別途 [Dockerfile](../Dockerfile) の依存関係が必要です。
-
-~~~sh
-make baremetal
-~~~
-
-標準ビルドは付属サンプルだけを対象にし、build/bars.arm を生成します。
-
-## 別リポジトリで開発する
-
-brain-lab と同じ階層に vvvf を置いた例です。vvvf 直下に main.c を用意し、vvvf 側で次を実行します。
+Linux または WSL で [Dockerfile](../Dockerfile) の依存パッケージを準備し、リポジトリ直下で実行します。Docker を使う場合は [README](../README.md) を参照してください。
 
 ~~~sh
-cd ~/Dev/vvvf
-make -f ../brain-lab/baremetal/Makefile PROJECT=. NAME=vvvf
+make setup
+make all preview
 ~~~
 
-生成先は vvvf/build/ です。vvvf 側の .gitignore に /build/ を追加してください。brain-lab の startup.S、linker.ld と lib/ を参照するので、ファイルの複製は不要です。再現性が必要な場合は vvvf 側のサブモジュールとして brain-lab を固定し、上の Makefile のパスを合わせます。
+make all は SD 用 U-Boot を生成します。make test はログとメニューのホストテスト、make preview はテストと画面例の生成を行います。Windows CE 経由で起動する場合は [BrainLILO](brainlilo.md) を参照してください。
 
-プログラムは main.c の int main(void) から始めます。同じディレクトリの C ファイルもリンクします。NAME は半角英数字1〜8文字にしてください。ツールチェーンは arm-none-eabi- を優先し、なければ arm-linux-gnueabi- を使います。`make baremetal CROSS=arm-none-eabi-` で指定もできます。コンパイルは freestanding で、標準ライブラリや OS は使いません。
+## Bare Metal の起動仕様
 
-`build/vvvf.elf` はシンボル付きの調査用です。`build/vvvf.arm` は objcopy -O binary の出力そのもので、独自ヘッダや API テーブルはありません。起動用の .bin と区別するために拡張子を .arm にしています。
+プログラムの開発環境は独立した brain-baremetal リポジトリで管理します。BIOS のビルドにそのソースは必要ありません。任意のツールチェーンで次の条件を満たすプログラムを作成できます。
 
-## 起動と終了
-
-[起動元に合わせて配置](../README.md#ベアメタルプログラムを起動する)し、Boot → Bare Metal から実行します。SD 版と内蔵版で同じ .arm を使えます。サンプル bars.arm は画面に8色の縦帯を表示して待機します。終了時は本体をリセットしてください。Windows CE から起動する場合も、プログラム実行中に Windows CE のサービスは利用できません。
-
-## 起動時の状態
-
+- ファイル名は半角英数字 1〜8 文字と拡張子 .arm です。[配置と操作](setup.md#bare-metalから起動する)を参照してください。
+- ヘッダのない生のバイナリです。先頭を実行開始位置とし、ARM 命令を配置します。引数や U-Boot の API は渡しません。
 - ARM926EJ-S、ARM 命令、リトルエンディアン、ソフトウェア浮動小数点を使用します。
 - U-Boot が DRAM と LCD を初期化します。Bare Metal は 4 バイト〜2 MiB のファイルを 0x42000000 に読み、読み込み完了を確認します。内容や機種の照合はしないため、自分で用意したコードだけを実行してください。
 - キャッシュを同期し、U-Boot の cleanup_before_linux() で割り込みとキャッシュを停止して先頭へジャンプします。周辺機器はリセット直後の状態とは異なります。
-- `baremetal/startup.S` が SVC モードで IRQ と FIQ をマスクし、SP を 0x42200000 に設定して BSS をゼロクリアします。初期値付きデータは実行位置にロード済みです。main が return すると無限ループに入ります。
-- `baremetal/linker.ld` はコード、データ、BSS を含む 2 MiB の上端にスタック用の 64 KiB を確保します。割り込みを使う場合はベクタ、各モードのスタック、割り込みコントローラと周辺機器を初期化してから有効化してください。
+- スタックの設定と BSS の初期化はプログラム側で行います。BIOS への復帰はサポートしません。本体をリセットして終了します。
+- ロードは firmware/menu/baremetal_menu.h、実行への移行は firmware/menu/bootselect.c の jump_binary が担当します。ホスト試験ではジャンプを模擬します。
 
-## LCD を使う場合
+## 入力
 
-`lib/lcd.h` は任意です。i.MX28 の LCDIF_CUR_BUF（0x80030040）から表示中のフレームバッファを取得します。画面は 854 × 480、RGB565 です。左上の1画素を赤くする例です。
+### キーボード実装の参照元
 
-~~~c
-#include "lcd.h"
+PW-SH3 の配線とキー配置は Brainux の [imx28-pwsh3.dts](https://github.com/brain-hackers/linux-brain/blob/a9f534c7f53e7ee6bb2cb3581fd471cc964f1601/arch/arm/boot/dts/imx28-pwsh3.dts#L31-L145)、全列 Low 待機と列選択後の 100 µs 待ちは Takumi Sueda 氏の [brain-kbd-gpio.c](https://github.com/brain-hackers/linux-brain/blob/a9f534c7f53e7ee6bb2cb3581fd471cc964f1601/drivers/input/keyboard/brain-kbd-gpio.c#L42-L86) を参照しました。
 
-int main(void)
-{
-    volatile uint16_t *fb = lcd_pixels();
-    if (fb)
-        fb[0] = 0xf800;
-    for (;;)
-        ;
-}
-~~~
-
-表示中のメモリへ直接書くため、描画途中の画面が見えることがあります。GPIO やタイマーだけを使うプログラムではこのヘッダを省けます。
-
-## テスト
-
-`make preview` はサンプルのエントリ位置、ホスト上でのメニュー操作と読み込み処理を確認し、build/menu にプレビューを生成します。ARM へのジャンプはホストテストでは模擬します。LCD の動作は実機で確認してください。
+firmware/keyboard/keyboard.c が GPIO と入力イベントを扱い、同じディレクトリの keyboard_matrix.h が走査を担当します。Brainux は選択列を High 出力にします。こちらは同じ行の複数キーで出力同士が衝突しないよう、選択列を入力にして行のプルアップを利用します。待機時に Low の行がどの列を選んでも Low のままなら、1 列ずつ Low にして他列を入力に戻し、その行を再判定します。走査後と SD 操作後は全列 Low に戻ります。GPIO2_21 の電気的な役割と SD への影響は実機での確認が必要です。
 
 ## 内蔵ストレージの探索
 

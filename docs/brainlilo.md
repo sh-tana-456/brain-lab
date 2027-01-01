@@ -19,8 +19,8 @@ make internal-test
 
 1. Windows CE で作業中のファイルを保存し、他のアプリを終了します。既存の同名フォルダがあれば上書きせずに退避します。
 2. PC で本体メモリーを開き、build/BrainLILO フォルダ全体を本体の「アプリ」フォルダの直下にコピーします。index.din は空のままで必要です。
-3. ベアメタルアプリも使う場合は make baremetal で作った bars.arm などを「アプリ」の直下に置きます。
-4. USB 接続を安全に解除し、電源を切って SD を抜きます。通常起動して Windows CE のアプリ一覧で BrainLILO を選びます。初回は Brain Setup Utility の表示、Boot → Bare Metal で Internal が開くこと、bars.arm のカラーバー表示の順で確認します。
+3. ベアメタルアプリも使う場合は 別リポジトリ brain-baremetal で作った bars.arm などを「アプリ」の直下に置きます。
+4. USB 接続を安全に解除し、電源を切って SD を抜きます。通常起動して Windows CE のアプリ一覧で BrainLILO を選びます。初回は Brain Setup Utility の表示と Boot → Bare Metal で Internal が開くことを確認します。bars.arm を置いた場合はカラーバーの表示も確認できます。
 
 ~~~text
 本体メモリー/

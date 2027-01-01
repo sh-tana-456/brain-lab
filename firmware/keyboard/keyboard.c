@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0+
-/* PW-SH3 matrix and symbol layout from imx28-pwsh3.dts. */
+/* PW-SH3 layout: linux-brain a9f534c7, imx28-pwsh3.dts.
+ * Scan reference: brain-kbd-gpio.c (Takumi Sueda). See docs/development.md. */
 #include <common.h>
 #include <command.h>
 #include <env.h>
@@ -60,21 +61,30 @@ static int translate(u64 keys, int r, int c)
 	return p ? upper[p - plain] : ch;
 }
 
-static u64 scan_matrix(void)
+static inline void matrix_drive(unsigned c, int low)
 {
-	u64 keys = 0;
-	int c, r;
-
-	for (c = 0; c < ARRAY_SIZE(cols); c++) {
+	if (low)
 		gpio_direction_output(cols[c], 0);
-		udelay(100);
-		for (r = 0; r < ARRAY_SIZE(rows); r++)
-			if (!gpio_get_value(rows[r]))
-				keys |= KEYBIT(r, c);
+	else
 		gpio_direction_input(cols[c]);
-	}
-	return keys;
 }
+
+static inline unsigned matrix_low_rows(void)
+{
+	unsigned r, bits = 0;
+
+	for (r = 0; r < ARRAY_SIZE(rows); ++r)
+		if (!gpio_get_value(rows[r]))
+			bits |= 1u << r;
+	return bits;
+}
+
+static inline void matrix_settle(void)
+{
+	udelay(100);
+}
+
+#include "keyboard_matrix.h"
 
 static unsigned char pending;
 static bool trace_keys;
@@ -92,7 +102,7 @@ static int brain_tstc(struct stdio_dev *dev)
 	if (now - last < 4)
 		return 0;
 	last = now;
-	keys = scan_matrix();
+	keys = matrix_scan();
 	if (keys != candidate) {
 		candidate = keys;
 		changed = now;
@@ -146,9 +156,9 @@ int board_late_init(void)
 	};
 	int i;
 
-	/* Release all columns before scanning. Only drive one low at a time. */
+	/* Idle low, including the SD enable line on GPIO2_21. */
 	for (i = 0; i < ARRAY_SIZE(cols); i++) {
-		gpio_direction_input(cols[i]);
+		gpio_direction_output(cols[i], 0);
 		mxs_iomux_setup_pad(cols[i] | MXS_PAD_CTRL);
 	}
 	for (i = 0; i < ARRAY_SIZE(rows); i++) {

@@ -4,7 +4,7 @@
 
 - firmware は自作メニュー、入力、ロゴ、コマンドとローダーのソースです。既存のU-Bootファイルに対する変更のみを patches/u-boot.patch に置きます。
 - external の3つのGitサブモジュールはコミットで固定しています。確認は git submodule status で行います。上流を更新するときは別ブランチでコミットを指定し、パッチ、ビルド、実機動作を確認してからサブモジュール参照をコミットします。
-- baremetal には共通のビルド環境と bars サンプルを置きます。その他のプログラムは[別リポジトリで管理](development.md#別リポジトリで開発する)します。lib、tests、tools と docs は直接管理します。
+- ベアメタルプログラムの開発環境は別リポジトリの brain-baremetal で管理します。相互のソース依存はありません。両者の接点は [.arm の起動仕様](development.md#bare-metal-の起動仕様) です。
 - build はすべてローカル用です。ディスクイメージ、秘密鍵、ログ、個人用設定を公開しないでください。
 
 ## GitHubに登録するとき
@@ -23,14 +23,16 @@ GitHub Actions は無効です。再開する場合は `.github/workflows/build.
 
 | 対象 | 適用条件 |
 | --- | --- |
-| baremetal、lib、tools、tests の独自ソース、Makefile、build.sh | `SPDX-License-Identifier: MIT` のあるファイルに [MIT License](../LICENSE) を適用します。コピーや配布物に著作権表示と許諾文を残してください。 |
-| firmware の独自コード | 各ファイルの `GPL-2.0+` または `GPL-2.0-or-later` は [GPL v2](../firmware/COPYING) 以降を表します。 |
+| firmware/keyboard/keyboard_matrix.h、tools、tests の独自ソース、Makefile、build.sh | `SPDX-License-Identifier: MIT` のあるファイルに [MIT License](../LICENSE) を適用します。コピーや配布物に著作権表示と許諾文を残してください。 |
+| 上記を除く firmware の独自コード | 各ファイルの `GPL-2.0+` または `GPL-2.0-or-later` は [GPL v2](../firmware/COPYING) 以降を表します。 |
 | patches/u-boot.patch、external/u-boot-brain | 変更対象の上流ファイルごとの条件を維持します。サブモジュールの `Licenses/README` と `Licenses/Exceptions` も参照してください。 |
-| firmware/logo/tjpgd.c、tjpgd.h、tjpgdcnf.h | TJpgDec の[著作権表示と条件](../firmware/logo/tjpgd.c)を維持します。 |
+| firmware/logo/tjpgd/tjpgd.c、tjpgd.h、tjpgdcnf.h | TJpgDec の[著作権表示と条件](../firmware/logo/tjpgd/tjpgd.c)を維持します。 |
 | external/brainlilo、patches/brainlilo.patch | Windows CE ローダー。上流の LICENSE（MIT と一部パブリックドメイン）を維持し、生成先にも同梱します。 |
 | external/nkbin_maker | ビルド用ツールです。サブモジュールの `LICENCE`（BSD 3-Clause）を参照してください。 |
 
 MIT の指定は、画像、テスト用 JPEG、生成したプレビュー、第三者のコードには一括適用しません。テスト実行時に組み込む U-Boot のコードやフォントには上流の条件が適用されます。
+
+キーボードの配線と走査方式については[参照元と実装の違い](development.md#キーボード実装の参照元)を参照してください。
 
 ### バイナリを公開するとき
 

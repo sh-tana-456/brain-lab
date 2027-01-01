@@ -24,7 +24,6 @@ static int membuff_get(struct membuff *m,char *p,int n){memcpy(p,m->start,n);ret
 static const char *env_get(const char *n){return "serial,brainkbd";}
 static int env_set(const char *n,const char *v){paused=!strcmp(v,"serial");return 0;}
 static void gpio_direction_output(int i,int val){assert(paused && i==21 && !val);pin=1;}
-static void gpio_direction_input(int i){pin=0;}
 static void mdelay(int n){}
 static int fs_set_blk_dev(const char *bus,const char *dev,int type){
  assert(paused && pin && !strcmp(bus,"mmc") && !strcmp(dev,"1:1"));return 0;
@@ -40,8 +39,8 @@ int main(void){
  assert(do_logsave(NULL,0,1,NULL));
  assert(!do_logstart(NULL,0,1,NULL));
  blocked=1;
- assert(do_logsave(NULL,0,1,NULL) && gd->flags && !paused && !pin);
+ assert(do_logsave(NULL,0,1,NULL) && gd->flags && !paused && pin);
  blocked=0;
- assert(!do_logsave(NULL,0,1,NULL) && !gd->flags && !paused && !pin);
+ assert(!do_logsave(NULL,0,1,NULL) && !gd->flags && !paused && pin);
  puts("PASS log retry and file numbering");
 }

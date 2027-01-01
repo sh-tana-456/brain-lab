@@ -117,7 +117,6 @@ static int sd_files(struct program_item **items, const char *path)
 	gpio_direction_output(MX28_PAD_SSP2_SS2__GPIO_2_21, 0);
 	mdelay(50);
 	count = path ? read_binary(path, false) : list_programs(items, false);
-	gpio_direction_input(MX28_PAD_SSP2_SS2__GPIO_2_21);
 	if (env_set("stdin", saved))
 		count = STORAGE_ERROR;
 	free(saved);

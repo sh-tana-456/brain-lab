@@ -1,8 +1,19 @@
 # Brain Lab
 
-Linuxを起動せず、U-BootからARMのCプログラムを呼び出します。付属のサンプルは LCD にカラーバーを表示します。
+SHARP Brain 用の U-Boot を拡張し、Brain Setup Utility で起動先の選択、設定、診断を行えるようにします。
 
-![Bootメニュー](docs/boot.png)
+![Bootメニュー](docs/images/boot.png)
+
+## ディレクトリ構成
+
+| 場所 | 内容 |
+| --- | --- |
+| firmware/ | U-Boot に組み込むボード設定、メニュー、入力、コマンド、ロゴ |
+| external/ と patches/ | 固定した上流サブモジュールとビルド時に適用する差分 |
+| tools/ | ビルド、ツールチェーン導入、プレビュー生成 |
+| tests/ | ファームウェアのホストテスト |
+| docs/ | 手順書と images/ 内の画面例 |
+| build/ | Git 管理外の生成物 |
 
 ## 別のPCで再現する
 
@@ -17,7 +28,7 @@ docker compose run --rm --user "$(id -u):$(id -g)" builder make all preview
 
 すでに取得済みでexternalが空なら、先に git submodule update --init --recursive を実行します。Dockerを使わない場合は[開発メモ](docs/development.md)を参照してください。
 
-起動ファイルは `build/edsa3exe.bin`、アプリは `build/*.arm`、メニューのプレビューは `build/menu/` に生成されます。GitHub Actions は無効です。
+起動ファイルは `build/edsa3exe.bin`、メニューのプレビューは `build/menu/` に生成されます。GitHub Actions は無効です。
 
 - [BIOSの使い方と設定](docs/setup.md)
 - [Git管理・上流の更新・配布](docs/repository.md)
@@ -42,19 +53,12 @@ Windows側で認識された書き込み可能なリムーバブルFAT/FAT32で�
 
 ## ベアメタルプログラムを起動する
 
-`make baremetal` で `build/bars.arm` を作成します。初回は起動元に合わせて U-Boot も更新してください。
+ベアメタルC開発環境と bars.arm サンプルは別リポジトリの brain-baremetal で管理しています。BIOS は単独でビルドできます。
 
-| 起動元 | U-Boot | サンプルのコピー先 |
-| --- | --- | --- |
-| SD | SD 直下の edsa3exe.bin | SD 直下の bars.arm |
-| Windows CE 経由 | アプリ/BrainLILO/u-boot.bin | アプリ/bars.arm |
+[起動仕様](docs/development.md#bare-metal-の起動仕様)に沿った .arm を SD 直下または本体メモリーの「アプリ」直下に置き、**Boot → Bare Metal** で選びます。左右キーでストレージを切り替え、Enter で実行します。実行後は BIOS に戻れないため、本体をリセットしてください。
 
-**Boot → Bare Metal** で bars.arm を選び Enter を押します。左右キーでストレージを切り替えます。画面に8色の縦帯が出たら本体をリセットしてください。プログラムだけ変更した場合は .arm だけを更新できます。
-
-![Bare Metal一覧](docs/baremetal.png)
-
-- [ベアメタルC開発、メモリ配置と実機確認](docs/development.md)
+![Bare Metal一覧](docs/images/baremetal.png)
 
 ## ライセンス
 
-ベアメタルのサンプル、開発ツール、テストなど、ファイルに MIT と明記したソースには [MIT License](LICENSE) を適用します。U-Boot を組み込んだファームウェアの配布には [GPL v2](firmware/COPYING) が適用されます。第三者コードの条件と対応ソースの提供方法は [Gitと配布](docs/repository.md#ライセンス) を参照してください。
+開発ツール、テストなど、ファイルに MIT と明記したソースには [MIT License](LICENSE) を適用します。U-Boot を組み込んだファームウェアの配布には [GPL v2](firmware/COPYING) が適用されます。第三者コードの条件と対応ソースの提供方法は [Gitと配布](docs/repository.md#ライセンス) を参照してください。

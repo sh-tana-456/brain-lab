@@ -16,7 +16,3 @@ BRNSETUP.INI
 __pycache__/
 .vscode/
 .DS_Store
-
-# Keep local experiments out of the shared bare-metal environment.
-/baremetal/*/
-!/baremetal/bars/

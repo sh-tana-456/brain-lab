@@ -14,7 +14,6 @@ static int mock_key(void){assert(*seq);return *seq++;}
 static void video_clear(void){}
 static void video_position_cursor(int a,int b){}
 static void mdelay(int a){}
-static void gpio_direction_input(int g){}
 static void gpio_direction_output(int g,int v){}
 static char *env_get(char *s){return "serial,brainkbd";}
 static int env_set(char *s,char *v){paused=!strcmp(v,"serial");return 0;}

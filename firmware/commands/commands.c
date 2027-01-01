@@ -92,7 +92,6 @@ static int do_logsave(struct cmd_tbl *cmdtp, int flag, int argc, char *const arg
 			rc = CMD_RET_SUCCESS;
 		break;
 	}
-	gpio_direction_input(MX28_PAD_SSP2_SS2__GPIO_2_21);
 	if (env_set("stdin", saved))
 		puts("Cannot restore keyboard input.\n");
 out:

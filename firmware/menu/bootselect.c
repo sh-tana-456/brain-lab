@@ -237,7 +237,6 @@ static bool setup_io(const struct setup_config *edit)
 	if (settings.option[STARTUP_SCRIPT] && read_config(settings.filename))
 		boot_script = strdup(filebuf);
 restore:
-	gpio_direction_input(MX28_PAD_SSP2_SS2__GPIO_2_21);
 	env_set("stdin", saved);
 out:
 	free(saved);

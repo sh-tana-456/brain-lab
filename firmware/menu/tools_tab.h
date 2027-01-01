@@ -162,7 +162,6 @@ static const char *save_scan(void)
 	mdelay(50);
 	ok = !open_sd() && !fs_write(DIAG_FILE, (ulong)data, 0, len, &written) &&
 	     written == len;
-	gpio_direction_input(MX28_PAD_SSP2_SS2__GPIO_2_21);
 	env_set("stdin", saved);
 out:
 	free(saved);

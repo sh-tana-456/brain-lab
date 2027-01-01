@@ -127,7 +127,6 @@ static bool read_diag(char *data)
 		gpio_direction_output(MX28_PAD_SSP2_SS2__GPIO_2_21, 0);
 		mdelay(50);
 		ok = read_sd_text(DIAG_FILE, data, DIAG_CAPACITY);
-		gpio_direction_input(MX28_PAD_SSP2_SS2__GPIO_2_21);
 		env_set("stdin", saved);
 	}
 	free(saved);

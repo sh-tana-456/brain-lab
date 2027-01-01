@@ -11,7 +11,7 @@ if [[ -n ${WSL_DISTRO_NAME:-} && $(pwd -P) == /mnt/[a-z]/* ]]; then
 fi
 mkdir -p "$work"
 echo "Firmware cache: $work"
-files=(firmware/{menu,logo,keyboard,commands}/* firmware/board/brain_board.h)
+files=(firmware/{menu,logo,logo/tjpgd,keyboard,commands}/*.[ch] firmware/board/brain_board.h)
 inputs=(patches/u-boot.patch firmware/board/target.sh tools/firmware.sh)
 declare -A revisions
 for name in u-boot-brain nkbin_maker; do

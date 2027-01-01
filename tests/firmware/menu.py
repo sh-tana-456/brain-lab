@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess, shutil
 out = Path("build/menu")
 out.mkdir(parents=True,exist_ok=True)
-shutil.copy("tests/fixture.jpg", out)
+shutil.copy("tests/firmware/fixture.jpg", out)
 font = subprocess.check_output(["git", "-c", "safe.directory=" + str(Path("external/u-boot-brain").resolve()),
                                 "-C", "external/u-boot-brain", "show", "HEAD:include/video_font_data.h"])
 (out/"video_font_data.h").write_bytes(font)
@@ -25,7 +25,7 @@ with (out/"test.c").open("w") as f:
 for mode in (0,1):
     target = "check-internal" if mode else "check"
     subprocess.run(["cc","-std=gnu17",f"-DBRAIN_INTERNAL_BOOT={mode}","-DTINY_JPEG_HOST","-Ibuild/menu",
-                "-Itests","-Ifirmware/board","-Ifirmware/logo","-Ifirmware/menu",
-                "-fsanitize=address","build/menu/test.c","firmware/logo/tjpgd.c",
+                "-Itests/firmware","-Ifirmware/logo/tjpgd","-Ifirmware/board","-Ifirmware/logo","-Ifirmware/menu",
+                "-fsanitize=address","build/menu/test.c","firmware/logo/tjpgd/tjpgd.c",
                 "-o",str(out/target)],check=True)
     subprocess.run(["./"+target],cwd=out,check=True)
