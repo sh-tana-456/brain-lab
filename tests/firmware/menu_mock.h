@@ -52,6 +52,8 @@ static int brain_blit(const u16 *p, unsigned y, unsigned n){
 struct fs_dir_stream { int i; };
 struct fs_dirent { int type; long size; char name[256]; };
 static int program_mode;
+#define LONG_ARM "VVVF test_2027.01.01 - release version.ARM"
+static const char *sd_program = "bars.arm";
 static struct fs_dir_stream stream;
 static struct fs_dir_stream *fs_opendir(const char *s){
  assert(paused && !strcmp(s,"/")); stream.i=0; return program_mode<0 ? NULL:&stream;
@@ -60,6 +62,8 @@ static struct fs_dirent *fs_readdir(struct fs_dir_stream *d){
  static struct fs_dirent files[]={{8,3976,"SCOPE.ARM"},{8,10,"boot.ini"},{8,1,"x;bad.arm"},{4,1,"dir.arm"},{8,242,"bars.arm"},{8,12,"123456789.arm"},{8,512,"EDSA3EXE.BIN"},{8,8,"old.app"}};
  static struct fs_dirent tmp;
  assert(paused);
+ static struct fs_dirent more[]={{8,12,"vvvf-irq.arm"},{8,12,LONG_ARM},{8,8,".arm"},{8,8,"bad.arm.bak"}};
+ if(program_mode==3 && d->i<4) return &more[d->i++];
  if (program_mode==2 && d->i<32){tmp.type=8;sprintf(tmp.name,"z%02d.arm",d->i++);return &tmp;}
  return program_mode==1 && d->i<8 ? &files[d->i++] : NULL;
 }
@@ -107,7 +111,7 @@ static void jump_binary(ulong address, ulong size)
  }
 }
 static int fs_size(const char *name,loff_t *size){
- if(!strcmp(name,"bars.arm") || !strcmp(name,"scope.arm")){assert(paused);*size=sd_length;return 0;}
+ if(!strcmp(name,sd_program) || !strcmp(name,"SCOPE.ARM")){assert(paused);*size=sd_length;return 0;}
  if(!strcmp(name,"boot_2.cmd")){*size=5;return 0;}
  if(!strcmp(name,"DIAG.TXT")){assert(paused);*size=strlen(diag);return !*size;}
  if(!strcmp(name,"BRNSETUP.INI")){*size=strlen(cfg);return !exists;}
@@ -116,7 +120,7 @@ static int fs_size(const char *name,loff_t *size){
  FILE *f=fopen("fixture.jpg","rb");assert(f); fseek(f,0,SEEK_END);*size=ftell(f);fclose(f);return 0;
 }
 static int fs_read(const char *name,ulong addr,loff_t off,loff_t n,loff_t *got){
- if(!strcmp(name,"bars.arm") || !strcmp(name,"scope.arm")){assert(paused && addr==BINARY_BASE && n==12);binary[0]=42;*got=n-short_read;return 0;}
+ if(!strcmp(name,sd_program) || !strcmp(name,"SCOPE.ARM")){assert(paused && addr==BINARY_BASE && n==12);binary[0]=42;*got=n-short_read;return 0;}
  if(!strcmp(name,"boot_2.cmd")){assert(paused);memcpy((void*)addr,"reset",5);*got=5;return 0;}
  if(!strcmp(name,"DIAG.TXT")){assert(paused);memcpy((void*)addr,diag,n);*got=n;return 0;}
  if(!strcmp(name,"BRNSETUP.INI")){memcpy((void*)addr,cfg,n);*got=n;return 0;}

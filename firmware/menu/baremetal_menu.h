@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0+ */
 /* Included by the boot selector to share its canvas and keyboard. */
+#define PROGRAM_NAME_SIZE sizeof(((struct fs_dirent *)0)->name)
+
 struct program_item {
-	char name[9];
+	char name[PROGRAM_NAME_SIZE];
 	unsigned int bytes;
 };
 
@@ -9,27 +11,31 @@ static int compare_programs(const void *a, const void *b)
 {
 	const struct program_item *left = a, *right = b;
 
-	return strcmp(left->name, right->name);
+	return strcasecmp(left->name, right->name);
 }
 
-/* Only list raw ARM programs, never boot images. */
-static bool program_name(const char *file, char *name)
+/* Keep the exact FAT filename, including the extension, for loading. */
+static bool program_name(const char *file)
 {
-	int i, n = strlen(file);
+	size_t n = strlen(file);
 
-	if (n < 5 || n > 12 || strcasecmp(file + n - 4, ".arm"))
-		return false;
-	for (i = 0; i < n - 4; i++) {
-		char c = file[i];
+	return n > 4 && !strcasecmp(file + n - 4, ".arm");
+}
 
-		if (c >= 'A' && c <= 'Z')
-			c += 'a' - 'A';
-		if (!(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9'))
-			return false;
-		name[i] = c;
+/* Preserve both ends so similarly named builds can be distinguished. */
+static void program_label(char *out, const char *name, int cells)
+{
+	int n = strlen(name);
+	int tail = (cells - 3) / 2;
+	int head = cells - 3 - tail;
+
+	if (n <= cells) {
+		memcpy(out, name, n + 1);
+		return;
 	}
-	name[i] = 0;
-	return true;
+	memcpy(out, name, head);
+	memcpy(out + head, "...", 3);
+	memcpy(out + head + 3, name + n - tail, tail + 1);
 }
 
 static int list_programs(struct program_item **items, bool emmc)
@@ -57,7 +63,7 @@ static int list_programs(struct program_item **items, bool emmc)
 		} else if (!(file = fs_readdir(dir))) {
 			break;
 		}
-		if (file->type != FS_DT_REG || !program_name(file->name, item.name))
+		if (file->type != FS_DT_REG || !program_name(file->name))
 			continue;
 		if (count == capacity) {
 			struct program_item *next;
@@ -70,6 +76,7 @@ static int list_programs(struct program_item **items, bool emmc)
 			}
 			*items = next;
 		}
+		strcpy(item.name, file->name);
 		item.bytes = file->size;
 		(*items)[count++] = item;
 	}
@@ -153,17 +160,16 @@ static int refresh_programs(struct program_item **items, bool emmc, bool retry)
 
 static int run_selected_program(const char *name, bool emmc)
 {
-	char path[32];
+	char path[sizeof(internal.folder) + PROGRAM_NAME_SIZE];
 	int size;
 
 	if (emmc) {
 		if (open_internal(false))
 			return CMD_RET_FAILURE;
-		snprintf(path, sizeof(path), "%s/%s.arm", internal.folder, name);
+		snprintf(path, sizeof(path), "%s/%s", internal.folder, name);
 		size = read_binary(path, true);
 	} else {
-		snprintf(path, sizeof(path), "%s.arm", name);
-		size = sd_files(NULL, path);
+		size = sd_files(NULL, name);
 	}
 	if (size < 0)
 		return CMD_RET_FAILURE;
@@ -173,7 +179,7 @@ static int run_selected_program(const char *name, bool emmc)
 
 static void draw_programs(const struct program_item *items, int count, int pos, bool failed, bool emmc)
 {
-	char buf[128];
+	char buf[160], title[21];
 	int i, rows, first;
 
 	layout(0);
@@ -217,10 +223,13 @@ static void draw_programs(const struct program_item *items, int count, int pos, 
 
 		if (i == pos)
 			box(30, y, SPLIT - 44, ROW_HEIGHT, INK);
-		snprintf(buf, sizeof(buf), "%s %s.arm", i == pos ? ">" : " ", items[i].name);
+		buf[0] = i == pos ? '>' : ' ';
+		buf[1] = ' ';
+		program_label(buf + 2, items[i].name, (SPLIT - 64) / ui_width - 2);
 		label(46, y + 1, buf, i == pos ? WHITE_TEXT : INK);
 	}
-	snprintf(buf, sizeof(buf), "%s.arm\n%u bytes\n\n%s", items[pos].name,
+	program_label(title, items[pos].name, sizeof(title) - 1);
+	snprintf(buf, sizeof(buf), "%s\n%u bytes\n\n%s", title,
 		 items[pos].bytes, failed ? "Launch failed.\nCheck the binary." :
 		 "Enter to run.\n\n" BOOT_WARNING);
 	help_text(buf, failed ? ALERT : INK);

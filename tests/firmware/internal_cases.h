@@ -88,6 +88,35 @@ static void test_index(ulong start)
 	puts("PASS: SD index, stale index fallback and relative partition offsets");
 }
 
+/* Replace the short entry with a multi-slot FAT long name, keeping its data. */
+static void test_long_program(u8 *dir)
+{
+	static const int offsets[] = {1,3,5,7,9,14,16,18,20,22,24,28,30};
+	const int len = strlen(LONG_ARM), slots = (len + 12) / 13;
+	u8 *entry = dir + slots * 32;
+	struct program_item *list;
+
+	memcpy(entry, dir, 32);
+	memcpy(entry, "VVVFTE~1ARM", 11);
+	memset(dir, 0, slots * 32);
+	for (int i = 0; i < slots; i++) {
+		u8 *slot = dir + (slots - i - 1) * 32;
+
+		slot[0] = (i + 1) | (i == slots - 1 ? 0x40 : 0);
+		slot[11] = 15;
+		slot[13] = alias_checksum(entry);
+		for (int k = 0; k < 13; k++) {
+			int index = 13 * i + k;
+
+			put16(slot + offsets[k], index <= len ? LONG_ARM[index] : 0xffff);
+		}
+	}
+	assert(scan_programs(&list, true) == 1);
+	assert(!strcmp(list[0].name, LONG_ARM));
+	assert(!run_selected_program(list[0].name, true));
+	free(list);
+}
+
 static void test_internal(void)
 {
 	struct program_item *list;
@@ -117,7 +146,7 @@ static void test_internal(void)
 	assert(scan_programs(&list,true) == NO_VOLUME);
 	put16(root + 512 + 26, 2);
 	assert(scan_programs(&list,true) == 1 && internal.part.start == start);
-	assert(!strcmp(list[0].name,"bars") && list[0].bytes == 600);
+	assert(!strcmp(list[0].name,"BARS.ARM") && list[0].bytes == 600);
 	draw_programs(list,1,0,false,true);
 	f = fopen("internal.raw","wb");
 	fwrite(canvas,2,W*H,f);
@@ -125,12 +154,14 @@ static void test_internal(void)
 	free(list);
 	test_index(start);
 	root[0] = 0xe5;
-	assert(run_selected_program("bars",true) && !internal_runs);
+	assert(run_selected_program("bars.arm",true) && !internal_runs);
 	root[0] = 'B';
 	free(canvas);
 	/* Open Bare Metal, switch to eMMC, run, switch back to SD, return. */
 	test("jj\r\006\r\002qq",0);
 	assert(internal_runs == 1);
+	test_long_program(root + 2 * 512);
+	assert(internal_runs == 2);
 	free(disk);
 	disk = NULL;
 	disk_blocks = 2049;
